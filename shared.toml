@@ -41,6 +41,11 @@ module = "tools"
 target = "src/__PKG__/tools.py"
 
 [[file]]
+source = "src/mcp_shared/feedback.py"
+module = "feedback"
+target = "src/__PKG__/feedback.py"
+
+[[file]]
 source = "templates/tests/test_remote.py"
 module = "remote"
 target = "tests/test_remote.py"
@@ -80,6 +85,12 @@ render = true
 source = "templates/tests/test_lookup.py"
 module = "lookup"
 target = "tests/test_lookup.py"
+render = true
+
+[[file]]
+source = "templates/tests/test_feedback.py"
+module = "feedback"
+target = "tests/test_feedback.py"
 render = true
 
 [[file]]

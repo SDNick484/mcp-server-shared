@@ -10,6 +10,7 @@ The single source of truth for code the sibling MCP servers each carry a copy of
 | `ratelimit` | `src/mcp_shared/ratelimit.py` | `src/<pkg>/ratelimit.py` | `TokenBucket` (`take`, `refund`, async `acquire`/`reserve`), `KeyedTokenBucket` and `refusal`: per-device rate limits |
 | `registry` | `src/mcp_shared/registry.py` | `src/<pkg>/registry.py` | the assumption registry's record, statuses, queries and doctor summaries (`doctor_lines`, `doctor_summary`; each sibling's list stays in its `assumptions.py`) |
 | `lookup` | `src/mcp_shared/lookup.py` | `src/<pkg>/lookup.py` | `norm`, `suggest`, and `unknown_with_suggestions`: normalized matching and closest candidate suggestions on lookup misses |
+| `feedback` | `src/mcp_shared/feedback.py` | `src/<pkg>/feedback.py` | `FeedbackStore`, `issue_url` and `DESCRIPTION`: a local, capped, scrubbed record of problems reported about a server's tools, and a prefilled "new issue" link (see [Feedback](#feedback)) |
 | `tools` | `src/mcp_shared/tools.py` | `src/<pkg>/tools.py` | standard MCP `ToolAnnotations` presets (`READ_ONLY`, `ACT`, `ACT_IDEMPOTENT`, `DESTRUCTIVE`, `OPEN_WORLD_READ`); `trim_tools(mcp)`, called after the last `@mcp.tool()`, shortens what `tools/list` sends (drops generated schema titles, flattens optional-argument unions, unwraps descriptions) |
 | `deploy` | `deploy/alpine/commit.sh` | `deploy/alpine/commit.sh` | sourced by the sibling's `install.sh`: pins the commit it installs and stamps `$PREFIX/COMMIT` |
 | (each) | `templates/tests/test_*.py` | `tests/test_*.py` | each module's tests, with `__PKG__` for the package name |
@@ -167,6 +168,32 @@ Choices worth knowing about, and why:
   delete files that were previously synced but removed from `shared.toml`. You have to clean
   them by hand if they're unused.
 - **Exit codes:** 0 in sync, 1 drift, 2 anything else (network, a bad lock, bad arguments).
+
+## Feedback
+
+A model often finishes a task despite a flaw in a tool (a missing option, an unclear description, an
+unhelpful error) by working around it, so the person sees a correct result and the maintainer never
+hears about the flaw. `feedback` is the library half of a `send_feedback` tool the model calls when it
+had to work around something. It is built for servers that run on other people's machines:
+
+- **Local only.** Nothing leaves the machine: no telemetry, no API call, no token. A record is one line
+  in a JSON Lines file (owner-only where the platform has modes) next to the server's other state,
+  capped at `max_records` with the oldest dropped. The same `kind`, `tool` and summary (ignoring case
+  and punctuation) counts against the stored record instead of adding a line, and a per-process limit
+  on new records per hour keeps a looping model from filling the file.
+- **A person decides what becomes public.** `issue_url(repo_url, record)` returns a prefilled
+  `<repo_url>/issues/new?title=...&body=...` link, capped well under browsers' limits, whose body ends
+  by asking the person to read it first. Nothing is ever filed for them.
+- **The caller supplies `scrub`.** `FeedbackStore(path, *, scrub, ...)` takes the redaction function as a
+  required argument (a sibling passes its `logsafe` one; this module imports nothing). Every free-text
+  field is cleaned of control characters, scrubbed, and length capped before it reaches the file or a
+  URL. If `scrub` fails, nothing is written. `record()` never raises for I/O: it returns
+  `saved: false` and logs the first failure.
+- **Feedback is data.** Nothing here reads records back as instructions or acts on them. Whoever reads
+  them later, a person or a session working an issue queue, judges each one.
+- **A sibling must opt in.** Syncing copies `feedback.py` into every sibling, but it does nothing until
+  that sibling registers a tool that uses `DESCRIPTION` and calls `FeedbackStore.record`. There is
+  deliberately no tool to list or resolve records: the file and the issue tracker are the backlog.
 
 ## What each caller may do
 

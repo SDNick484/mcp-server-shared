@@ -47,3 +47,17 @@ jobs:
       - run: ruff format --check --no-respect-gitignore tests
       - run: mypy
       - run: pytest --cov --cov-report=term-missing
+
+  # A separate job so an advisory shows as its own red check, not as a failed test matrix.
+  # One Python (3.12, what the deployed containers run). --skip-editable leaves out this project,
+  # which is not on PyPI under an auditable version.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,eval]"
+      - run: pip-audit --local --skip-editable

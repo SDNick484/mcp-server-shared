@@ -34,6 +34,7 @@ software/systems engineer: be technical and concrete, with specific examples.
 - `ruff check .`: lint
 - `ruff format --check .`: check formatting
 - `mypy`: type-check
+- `pip-audit --local --skip-editable`: check the installed dependency tree for known CVEs (the CI `audit` job runs the same)
 - `pre-commit install`: once per clone; commits then render and lint the templates as a sibling would
 
 ## Workflows

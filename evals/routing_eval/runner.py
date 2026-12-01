@@ -15,12 +15,14 @@ A client exception ends only its own trial, as `Trial.error`; `run_all` keeps th
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import anyio
 
+from evals.routing_eval.budget import BudgetExceeded
 from evals.routing_eval.cases import Case, Home, is_read
 from evals.routing_eval.client import ModelClient
 from evals.routing_eval.score import matches
@@ -31,6 +33,21 @@ NEUTRAL_PROMPT = (
     "You are a helpful assistant that controls the user's home theater through the tools provided. "
     "Use the tools to carry out the user's request."
 )
+
+
+# `Trial.error` ends up in the results file and the log. The SDK's messages carry the API's response body, not
+# the request headers, so no key should be in them; this is the second line of defence.
+_KEY = re.compile(r"sk-ant-[A-Za-z0-9_-]*")
+_MAX_ERROR = 500
+
+
+def error_text(exc: Exception) -> str:
+    """`Type: message` for a trial's error: an API key, if one ever got into the message, is masked, and a long
+    message is cut. A spent budget is just `budget exceeded`."""
+    if isinstance(exc, BudgetExceeded):
+        return "budget exceeded"
+    text = _KEY.sub("[redacted]", f"{type(exc).__name__}: {exc}")
+    return text if len(text) <= _MAX_ERROR else text[:_MAX_ERROR] + "..."
 
 
 @dataclass(frozen=True)
@@ -122,7 +139,7 @@ async def run_trial(
         try:
             response = await client.create(model=model, system=system, messages=messages, tools=tools)
         except Exception as exc:  # any client failure ends this trial only (Review Focus 5)
-            error = f"{type(exc).__name__}: {exc}"
+            error = error_text(exc)
             break
         final_text = response.text
         if not response.tool_uses:

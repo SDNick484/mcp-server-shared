@@ -11,24 +11,27 @@ from collections.abc import Callable
 from typing import Any
 
 import anyio
-from evals.routing_eval.client import ModelResponse, ToolUse
+from evals.routing_eval.client import ModelResponse, ToolUse, Usage
 
 _ids = itertools.count(1)
+NO_USAGE = Usage()
 
 Responder = Callable[[dict[str, Any]], ModelResponse]
 
 
-def text_response(text: str = "Done.") -> ModelResponse:
+def text_response(text: str = "Done.", *, usage: Usage = NO_USAGE) -> ModelResponse:
     """A response that ends the turn with text and no tool call."""
-    return ModelResponse(text=text, tool_uses=(), stop_reason="end_turn", raw_content=[{"type": "text", "text": text}])
+    return ModelResponse(
+        text=text, tool_uses=(), stop_reason="end_turn", raw_content=[{"type": "text", "text": text}], usage=usage
+    )
 
 
-def tool_response(*calls: tuple[str, dict[str, Any]], text: str = "") -> ModelResponse:
+def tool_response(*calls: tuple[str, dict[str, Any]], text: str = "", usage: Usage = NO_USAGE) -> ModelResponse:
     """A response asking for one or more tool calls, given as `(namespaced tool, input)` pairs."""
     uses = tuple(ToolUse(id=f"toolu_{next(_ids):04d}", name=name, input=dict(args)) for name, args in calls)
     raw: list[dict[str, Any]] = [{"type": "text", "text": text}] if text else []
     raw += [{"type": "tool_use", "id": u.id, "name": u.name, "input": u.input} for u in uses]
-    return ModelResponse(text=text, tool_uses=uses, stop_reason="tool_use", raw_content=raw)
+    return ModelResponse(text=text, tool_uses=uses, stop_reason="tool_use", raw_content=raw, usage=usage)
 
 
 class FakeClient:

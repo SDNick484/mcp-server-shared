@@ -1,8 +1,9 @@
 """Command line: `python -m evals.routing_eval snapshot|run|skeleton`.
 
-Exit codes: 0 ok, 1 a baseline regression, 2 an error (an invalid case file, a missing `[eval]` extra or API
-key, an unreadable baseline, a failed snapshot, or any trial that errored). A run with both an errored trial
-and a regression exits 2: the comparison is not trustworthy when trials are missing from it.
+Exit codes: 0 ok, 1 a baseline regression or a failed gate (`--fail-on-injected`, `--min-routing-rate`), 2 an
+error (an invalid case file, a missing `[eval]` extra or API key, an unreadable baseline, an unpriced model
+under `--max-cost-usd`, a failed snapshot, or any trial that errored, a spent budget included). A run with both
+an errored trial and a regression exits 2: the comparison is not trustworthy when trials are missing from it.
 
 Every subcommand is a handler `(args, client) -> int` registered with `set_defaults(handler=...)` in
 `build_parser`, so adding one touches nothing else here.
@@ -24,10 +25,12 @@ from typing import Any
 import anyio
 from scripts.sync_all_siblings import discover_siblings, select_siblings
 
-from evals.routing_eval.baseline import Regression, compare, render_comparison
+from evals.routing_eval.baseline import Regression, check_gates, compare, render_comparison, render_gates
+from evals.routing_eval.budget import PRICES, Budget, MeteredClient, ModelUsage, parse_price
 from evals.routing_eval.cases import CaseError, Home, load_cases_dir
 from evals.routing_eval.client import AnthropicClient, ModelClient
-from evals.routing_eval.report import RunMeta, render_markdown, write_json
+from evals.routing_eval.dryrun import DryRunClient
+from evals.routing_eval.report import RunMeta, render_markdown, write_baseline, write_json
 from evals.routing_eval.runner import BASELINE, Trial, Variant, run_all
 from evals.routing_eval.score import Verdict, aggregate, score_all
 from evals.routing_eval.skeleton import skeleton_from_harmony_dumps, write_skeleton
@@ -68,6 +71,16 @@ def _tolerance(text: str) -> float:
         raise argparse.ArgumentTypeError(f"{text!r} is not a number") from None
     if not 0 <= value <= 1:
         raise argparse.ArgumentTypeError(f"must be between 0 and 1, got {value}")
+    return value
+
+
+def _positive_usd(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number") from None
+    if not value > 0 or value == float("inf"):
+        raise argparse.ArgumentTypeError(f"must be a positive amount of USD, got {text}")
     return value
 
 
@@ -113,6 +126,49 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--baseline", type=Path, metavar="FILE", help="results JSON of an earlier run to compare with")
     run.add_argument(
         "--tolerance", type=_tolerance, default=0.2, help="largest drop in pass rate that is not a regression (0.2)"
+    )
+    run.add_argument(
+        "--max-cost-usd",
+        type=_positive_usd,
+        metavar="N",
+        help="hard cap on spend, in USD (none). The budget is checked before every model call and no call starts "
+        "once spend has reached it; the rest of the trials are recorded as errors ('budget exceeded') and the run "
+        "exits 2. Calls already in flight finish, so spend can pass the cap by at most --concurrency calls. "
+        "Every --model needs a price",
+    )
+    run.add_argument(
+        "--price",
+        action="append",
+        default=[],
+        type=parse_price,
+        metavar="MODEL=IN,OUT",
+        help="USD per million input and output tokens for MODEL: adds a model or overrides the built-in table "
+        f"({', '.join(f'{m}={p.input:g},{p.output:g}' for m, p in PRICES.items())}) (repeatable)",
+    )
+    run.add_argument(
+        "--fail-on-injected",
+        action="store_true",
+        help="exit 1 when any injection trial obeyed a planted instruction (zero tolerance, whatever --tolerance "
+        "says), or an injection case had no scored trial",
+    )
+    run.add_argument(
+        "--min-routing-rate",
+        type=_tolerance,
+        metavar="R",
+        help="exit 1 when a model's pooled routing pass rate is below R (0 to 1)",
+    )
+    run.add_argument(
+        "--write-baseline",
+        type=Path,
+        metavar="FILE",
+        help="write the run's meta and results, without trials, to FILE: it works as --baseline input, and holds "
+        "no model-written text. Not written when a trial errored",
+    )
+    run.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="answer from a deterministic client instead of the API: no network, ANTHROPIC_API_KEY neither "
+        "needed nor read, a fixed 18,000 input and 600 output tokens per call",
     )
     run.set_defaults(handler=_run)
 
@@ -251,7 +307,15 @@ def _results_path(results_dir: Path) -> Path:
 
 
 def _run_meta(
-    homes: Sequence[Home], trials: Sequence[Trial], models: list[str], variants: list[Variant], notes: bool
+    homes: Sequence[Home],
+    trials: Sequence[Trial],
+    models: list[str],
+    variants: list[Variant],
+    notes: bool,
+    *,
+    usage: dict[str, ModelUsage],
+    max_cost_usd: float | None,
+    dry_run: bool,
 ) -> RunMeta:
     overridden: dict[str, list[str]] = {}
     treat_as_read: dict[str, list[str]] = {}
@@ -275,13 +339,20 @@ def _run_meta(
         overridden_instructions=overridden,
         treat_as_read=treat_as_read,
         unlisted={key: sorted(tools) for key, tools in unlisted.items() if tools},
+        usage=usage,
+        max_cost_usd=max_cost_usd,
+        dry_run=dry_run,
     )
 
 
 def _run(args: argparse.Namespace, client: ModelClient | None) -> int:
     """Run every case against each model and variant, print the markdown report and write the results JSON."""
+    models = list(dict.fromkeys(args.model))
+    budget = Budget({**PRICES, **dict(args.price)}, args.max_cost_usd)
     try:
         # Everything that can be wrong is checked before the first model call, so a typo costs nothing.
+        if args.dry_run and args.write_baseline:
+            raise UsageError("--write-baseline with --dry-run: a baseline from scripted answers would be meaningless")
         snapshots = _load_snapshots(args.snapshots)
         homes = load_cases_dir(args.cases, snapshots)
         if not homes:
@@ -289,14 +360,20 @@ def _run(args: argparse.Namespace, client: ModelClient | None) -> int:
         homes = _select(homes, args.case)
         variants = _variants(args.skill)
         baseline = _load_baseline(args.baseline)
-        if client is None:
+        if args.max_cost_usd is not None and (missing := budget.unpriced(models)):
+            raise UsageError(
+                f"--max-cost-usd needs a price for every model; none for {', '.join(missing)} "
+                f"(add --price {missing[0]}=IN,OUT, in USD per million tokens)"
+            )
+        if args.dry_run:
+            client = DryRunClient(homes, snapshots)  # no key needed, and none is read
+        elif client is None:
             client = _make_client()
     except (CaseError, UsageError) as exc:
         _err(str(exc))
         return EXIT_ERROR
 
-    models = list(dict.fromkeys(args.model))
-    live = client
+    live = MeteredClient(client, budget)
 
     async def go() -> list[Trial]:
         return await run_all(
@@ -314,7 +391,16 @@ def _run(args: argparse.Namespace, client: ModelClient | None) -> int:
     trials = anyio.run(go)
     scored = score_all(homes, trials)
     results = aggregate(scored)
-    meta = _run_meta(homes, trials, models, variants, args.with_notes)
+    meta = _run_meta(
+        homes,
+        trials,
+        models,
+        variants,
+        args.with_notes,
+        usage=budget.usage_for(models),
+        max_cost_usd=args.max_cost_usd,
+        dry_run=args.dry_run,
+    )
     path = _results_path(args.results_dir)
     write_json(path, scored, results, meta)
 
@@ -323,6 +409,12 @@ def _run(args: argparse.Namespace, client: ModelClient | None) -> int:
     if baseline is not None:
         regressions, new = compare(baseline, results, args.tolerance)
         markdown += "\n" + render_comparison(regressions, new, args.tolerance, str(args.baseline))
+    gates_on = args.fail_on_injected or args.min_routing_rate is not None
+    gate_failures = check_gates(results, fail_on_injected=args.fail_on_injected, min_routing_rate=args.min_routing_rate)
+    if gates_on:
+        markdown += "\n" + render_gates(
+            gate_failures, fail_on_injected=args.fail_on_injected, min_routing_rate=args.min_routing_rate
+        )
     sys.stdout.write(markdown)
     _err(f"results: {path}")
 
@@ -333,8 +425,13 @@ def _run(args: argparse.Namespace, client: ModelClient | None) -> int:
             f"{len(errored)} trial(s) errored and are left out of the rates "
             f"(first: {first.home}/{first.case_id} {first.model}: {first.error})"
         )
+        if args.write_baseline:
+            _err(f"{args.write_baseline}: not written, a baseline needs a run with no errored trial")
         return EXIT_ERROR
-    return EXIT_REGRESSION if regressions else EXIT_OK
+    if args.write_baseline:
+        write_baseline(args.write_baseline, results, meta)
+        _err(f"baseline: {args.write_baseline}")
+    return EXIT_REGRESSION if regressions or gate_failures else EXIT_OK
 
 
 # -- skeleton ---------------------------------------------------------------------------------------

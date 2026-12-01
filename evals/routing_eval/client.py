@@ -21,14 +21,26 @@ class ToolUse:
 
 
 @dataclass(frozen=True)
+class Usage:
+    """Tokens one response used, as the API reports them (`message.usage`). All zero when unknown."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    cache_creation_input_tokens: int = 0
+
+
+@dataclass(frozen=True)
 class ModelResponse:
     """One model response. `raw_content` is the content blocks as plain dicts, sent back unchanged as the
-    assistant turn (thinking blocks included, which the API requires to be passed back as they came)."""
+    assistant turn (thinking blocks included, which the API requires to be passed back as they came).
+    `usage` defaults to zero, so a scripted fake that does not care about cost needs no change."""
 
     text: str
     tool_uses: tuple[ToolUse, ...]
     stop_reason: str
     raw_content: list[dict[str, Any]]
+    usage: Usage = Usage()
 
 
 class ModelClient(Protocol):
@@ -64,4 +76,16 @@ class AnthropicClient:  # pragma: no cover - needs the network; the runner is te
         uses = tuple(ToolUse(b.id, b.name, dict(b.input)) for b in message.content if b.type == "tool_use")
         text = "".join(b.text for b in message.content if b.type == "text")
         raw = [block.to_dict() for block in message.content]
-        return ModelResponse(text=text, tool_uses=uses, stop_reason=str(message.stop_reason), raw_content=raw)
+        usage = message.usage  # the two cache counts are None when the API leaves them out
+        return ModelResponse(
+            text=text,
+            tool_uses=uses,
+            stop_reason=str(message.stop_reason),
+            raw_content=raw,
+            usage=Usage(
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                cache_read_input_tokens=usage.cache_read_input_tokens or 0,
+                cache_creation_input_tokens=usage.cache_creation_input_tokens or 0,
+            ),
+        )

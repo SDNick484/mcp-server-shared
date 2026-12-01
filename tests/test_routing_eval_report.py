@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from evals.routing_eval.report import RunMeta, render_markdown, write_json
+from evals.routing_eval.budget import ModelUsage
+from evals.routing_eval.report import RunMeta, render_markdown, write_baseline, write_json
 from evals.routing_eval.runner import RecordedCall, Trial
 from evals.routing_eval.score import CaseResult, Verdict, aggregate
 
@@ -178,3 +179,72 @@ def test_json_rate_is_null_when_nothing_scored(tmp_path: Path) -> None:
     results = [result("x", "baseline", 0, 0)]
     write_json(tmp_path / "r.json", [], results, meta())
     assert json.loads((tmp_path / "r.json").read_text())["results"][0]["rate"] is None
+
+
+def test_usage_table_with_a_total_and_the_cap() -> None:
+    usage = {
+        "model-a": ModelUsage(calls=125, input_tokens=2_250_000, output_tokens=75_000, cost_usd=0.2625),
+        "model-b": ModelUsage(
+            calls=2,
+            input_tokens=10,
+            output_tokens=5,
+            cache_read_input_tokens=3,
+            cache_creation_input_tokens=4,
+            cost_usd=5.25,
+        ),
+    }
+    text = render_markdown(TWO_CASES, meta(models=["model-a", "model-b"], usage=usage, max_cost_usd=10.0))
+    assert text.endswith(
+        "## Usage\n\n"
+        "| Model | Calls | Input tokens | Cache read | Cache write | Output tokens | Cost (USD) |\n"
+        "| --- | --- | --- | --- | --- | --- | --- |\n"
+        "| model-a | 125 | 2,250,000 | 0 | 0 | 75,000 | 0.2625 |\n"
+        "| model-b | 2 | 10 | 3 | 4 | 5 | 5.2500 |\n"
+        "| **Total** | 127 | 2,250,010 | 3 | 4 | 75,005 | 5.5125 |\n\n"
+        "Cap: 10.00 USD. Input is charged without a cache discount and cache writes at 1.25 times: an upper bound.\n"
+    )
+
+
+def test_usage_total_is_n_a_when_a_model_has_no_price() -> None:
+    usage = {"model-a": ModelUsage(calls=1, cost_usd=1.0), "model-b": ModelUsage(calls=1, cost_usd=None)}
+    text = render_markdown(TWO_CASES, meta(usage=usage))
+    assert "| model-b | 1 | 0 | 0 | 0 | 0 | n/a |" in text
+    assert "| **Total** | 2 | 0 | 0 | 0 | 0 | n/a |" in text
+    assert "Cap: none." in text
+
+
+def test_no_usage_means_no_usage_section_and_a_dry_run_says_so() -> None:
+    assert "## Usage" not in render_markdown(TWO_CASES, meta())
+    assert "Mode: dry run" not in render_markdown(TWO_CASES, meta())
+    assert "- Mode: dry run (scripted client, no API calls)\n" in render_markdown(TWO_CASES, meta(dry_run=True))
+
+
+def test_json_carries_usage_and_cap(tmp_path: Path) -> None:
+    usage = {"model-a": ModelUsage(calls=3, input_tokens=7, cost_usd=0.5)}
+    write_json(tmp_path / "r.json", [], TWO_CASES, meta(usage=usage, max_cost_usd=2.5, dry_run=True))
+    data = json.loads((tmp_path / "r.json").read_text())["meta"]
+    assert data["usage"] == {
+        "model-a": {
+            "calls": 3,
+            "input_tokens": 7,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0,
+            "cost_usd": 0.5,
+        }
+    }
+    assert (data["max_cost_usd"], data["dry_run"]) == (2.5, True)
+
+
+def test_write_baseline_is_meta_and_results_only(tmp_path: Path) -> None:
+    path = tmp_path / "deep" / "baseline.json"
+    write_baseline(path, TWO_CASES, meta(usage={"model-a": ModelUsage(calls=1)}))
+    text = path.read_text()
+    assert text.endswith("\n")
+    data = json.loads(text)
+    assert list(data) == ["meta", "results"]
+    assert [(r["case_id"], r["variant"], r["rate"]) for r in data["results"]][:2] == [
+        ("switch", "baseline", 0.8),
+        ("switch", "skill", 1.0),
+    ]
+    assert "trials" not in text

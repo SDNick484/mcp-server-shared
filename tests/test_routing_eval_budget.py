@@ -141,7 +141,7 @@ def test_error_text_keeps_the_type_and_masks_a_key_and_cuts_a_long_message() -> 
 
 
 # The SDK's own error construction (anthropic's `_make_status_error_from_response`), for the two errors a
-# misconfigured or busy run hits. The key sits in the request headers; the message is built from the body.
+# misconfigured or busy run hits. The key sits in the request headers; the message is built from the response.
 SECRET = "sk-ant-api03-TEST-SECRET-KEY-0123456789"
 
 
@@ -161,7 +161,9 @@ def test_authentication_error_text_carries_no_key() -> None:
     exc = sdk_error(401, body, headers={"request-id": "req_123"})
     assert isinstance(exc, anthropic.AuthenticationError)
     text = error_text(exc)
-    assert text.startswith("AuthenticationError: Error code: 401")
+    # The type and the status, not the SDK's wording around them: that changed in anthropic 2.17.
+    assert text.startswith("AuthenticationError: ")
+    assert "401" in text
     assert "invalid x-api-key" in text
     assert SECRET not in text
 
@@ -171,7 +173,8 @@ def test_rate_limit_error_text_carries_no_key() -> None:
     exc = sdk_error(429, body)
     assert isinstance(exc, anthropic.RateLimitError)
     text = error_text(exc)
-    assert text.startswith("RateLimitError: Error code: 429")
+    assert text.startswith("RateLimitError: ")
+    assert "429" in text
     assert SECRET not in text
 
 

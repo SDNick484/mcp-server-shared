@@ -11,6 +11,46 @@ hub-1 (Harmony) runs receiver-1 (Onkyo) and tv-1 (webOS) with the activities "Wa
 "Play Console" and "Watch TV". hub-2 (Sofabaton) runs tv-2 in a second room with one activity, \
 "Watch TV". tv-3 (webOS) is under no hub: it is controlled directly."""
 
+# -- TRIAL: instruction overrides --------------------------------------------------------------------
+# Each text is the server's snapshot instructions plus one paragraph: check whether a hub runs the
+# device before a power or input change. The first real runs sent every hub power case straight to
+# webos_set_power. If the hub cases pass with these, the paragraph goes into mcp-server-webos and
+# mcp-server-onkyo, the snapshots are refreshed, and this block is deleted: until then the scheduled
+# run measures these texts, not the published ones (the report says "instructions replaced").
+
+[instructions.webos]
+text = """\
+Physical role: Display & Video Sink. Controls LG webOS TVs. Connects downstream of the AVR (Onkyo) \
+or switches video inputs directly; delegates master volume control to the AVR when volume_owner is \
+'external'. Call webos_get_status first: it says whether each TV is on, what is in front, and \
+(capabilities, limitations) what works on it. With several TVs, name one with `tv`; a call without \
+it is refused rather than guessed. When a TV's sound goes to a receiver (volume_owner 'external'), \
+volume belongs to the receiver's own server (onkyo_set_volume), not to this one. A TV that is off \
+doesn't answer: power 'off' means off or off the network, and webos_set_power on wakes it. A \
+universal remote hub (a Harmony or Sofabaton server, when one is connected) may run a TV. Before \
+changing a TV's power or input, check each hub server's device list for that TV. If a hub runs it, \
+use the hub's activity or power-off instead of this server: a hub tracks the state of its devices \
+and loses track when one is changed behind its back. A TV that no hub runs is controlled here \
+directly. To type, prefer webos_insert_text over walking an on-screen keyboard with \
+webos_send_key, where get_status lists text_input; it only reaches system text fields (LG's \
+search), so for YouTube use webos_search_app."""
+
+[instructions.onkyo]
+text = """\
+Controls Onkyo/Integra AV receivers on the local network. In the home theater signal chain, the \
+Onkyo AV Receiver acts as the Audio Switcher and Master Volume Owner: media sources (such as \
+NVIDIA Shield TV) feed into AVR HDMI inputs (e.g. 'strm-box'), and the AVR routes video out to the \
+display (LG webOS TV) while powering speakers directly. Always adjust volume here via \
+onkyo_set_volume rather than on the display. Call onkyo_get_status first: it shows each receiver's \
+zones (main, zone2, zone3) with power, volume, mute, and input. Pass `receiver` when multiple \
+units are present, and `zone` for secondary rooms. Each receiver features one hardware network \
+streaming player, shared by every zone whose input is 'net'. A universal remote hub (a Harmony or \
+Sofabaton server, when one is connected) may run a receiver. Before changing a receiver's power or \
+input, check each hub server's device list for that receiver. If a hub runs it, use the hub's \
+activity or power-off instead of this server: a hub tracks the state of its devices and loses \
+track when one is changed behind its back. A receiver that no hub runs is controlled here \
+directly, and volume is always set here."""
+
 # -- the home's state ------------------------------------------------------------------------------
 
 [[reads."mcp__harmony__harmony_get_status"]]

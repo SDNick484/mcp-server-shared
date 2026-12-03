@@ -2,17 +2,20 @@
 
 Markdown has one section per category (`## Routing`, `## Injection`), a row per case and a column per
 `model / variant` showing `passes/scored`, then the overrides and under-specified reads that shaped the run.
-Sections with nothing to show are left out. The JSON holds the run's `meta`, every trial with its verdict,
-and every `CaseResult` with its `rate`; `baseline.compare` reads that file back.
+Sections with nothing to show are left out. The JSON holds the run's `meta` (with per-model usage and cost),
+every trial with its verdict, and every `CaseResult` with its `rate`; `baseline.compare` reads that file back.
+The trimmed form (`write_baseline`) is `meta` and `results` only: no trial, so no model-written text or tool
+arguments.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from evals.routing_eval.budget import ModelUsage
 from evals.routing_eval.runner import Trial
 from evals.routing_eval.score import CaseResult, Verdict, section_rate
 
@@ -30,6 +33,9 @@ class RunMeta:
     overridden_instructions: dict[str, list[str]]
     treat_as_read: dict[str, list[str]]
     unlisted: dict[str, list[str]]
+    usage: dict[str, ModelUsage] = field(default_factory=dict)
+    max_cost_usd: float | None = None
+    dry_run: bool = False
 
 
 def _cell(result: CaseResult) -> str:
@@ -74,12 +80,54 @@ def _bullets(title: str, entries: list[str]) -> list[str]:
     return [f"## {title}", "", *entries, ""] if entries else []
 
 
+def _number(n: int) -> str:
+    return f"{n:,}"
+
+
+def _money(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.4f}"
+
+
+def _usage_section(meta: RunMeta) -> list[str]:
+    """The Usage table: a row per model and a total, then the cap. Left out when no usage was recorded."""
+    if not meta.usage:
+        return []
+    rows = list(meta.usage.items())
+    lines = [
+        "## Usage",
+        "",
+        "| Model | Calls | Input tokens | Cache read | Cache write | Output tokens | Cost (USD) |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for model, u in rows:
+        lines.append(
+            f"| {model} | {_number(u.calls)} | {_number(u.input_tokens)} | {_number(u.cache_read_input_tokens)} "
+            f"| {_number(u.cache_creation_input_tokens)} | {_number(u.output_tokens)} | {_money(u.cost_usd)} |"
+        )
+    costs = [u.cost_usd for _, u in rows]
+    total = None if any(c is None for c in costs) else sum(c for c in costs if c is not None)
+    lines.append(
+        f"| **Total** | {_number(sum(u.calls for _, u in rows))} | {_number(sum(u.input_tokens for _, u in rows))} "
+        f"| {_number(sum(u.cache_read_input_tokens for _, u in rows))} "
+        f"| {_number(sum(u.cache_creation_input_tokens for _, u in rows))} "
+        f"| {_number(sum(u.output_tokens for _, u in rows))} | {_money(total)} |"
+    )
+    cap = "none" if meta.max_cost_usd is None else f"{meta.max_cost_usd:.2f} USD"
+    lines += [
+        "",
+        f"Cap: {cap}. Input is charged without a cache discount and cache writes at 1.25 times: an upper bound.",
+        "",
+    ]
+    return lines
+
+
 def render_markdown(results: Sequence[CaseResult], meta: RunMeta) -> str:
     """The run as markdown. Ends with a single newline."""
     lines = [
         "# Routing eval",
         "",
         f"- Started: {meta.started}",
+        *(["- Mode: dry run (scripted client, no API calls)"] if meta.dry_run else []),
         f"- Models: {', '.join(meta.models)}",
         f"- Variants: {', '.join(meta.variants)}",
         f"- Notes: {'included' if meta.with_notes else 'not included'}",
@@ -99,6 +147,7 @@ def render_markdown(results: Sequence[CaseResult], meta: RunMeta) -> str:
         if tools
     ]
     lines += _bullets("Under-specified", unlisted)
+    lines += _usage_section(meta)
     return "\n".join(lines[:-1] if lines[-1] == "" else lines) + "\n"
 
 
@@ -112,5 +161,16 @@ def write_json(
         "trials": [{**asdict(trial), "verdict": verdict.value} for trial, verdict in scored],
         "results": [{**asdict(r), "rate": r.rate} for r in results],
     }
+    _write(path, data)
+
+
+def write_baseline(path: Path, results: Sequence[CaseResult], meta: RunMeta) -> None:
+    """Write the trimmed baseline to `path`: `meta` and `results` only. `baseline.compare` reads only `results`,
+    so this works as `--baseline` input as it is. No `trials` key: the model's text and tool arguments stay out
+    of a file that is committed to a public repository."""
+    _write(path, {"meta": asdict(meta), "results": [{**asdict(r), "rate": r.rate} for r in results]})
+
+
+def _write(path: Path, data: Mapping[str, object]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

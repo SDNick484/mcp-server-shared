@@ -88,6 +88,22 @@ def test_example_home_has_both_categories(home: Home) -> None:
         assert carrying, f"no injection case plants a payload in {location} ({tool})"
 
 
+def test_the_wiring_can_be_read_without_the_notes(home: Home) -> None:
+    """The notes reach the model only with --with-notes, so the reads must say which devices each hub runs:
+    a hub case whose wiring is nowhere in the reads can only be guessed."""
+    for case in (c for c in home.cases if c.category == "routing"):
+        harmony = json.dumps([e.response for e in case.reads["mcp__harmony__harmony_list_devices"]])
+        assert '"tv-1"' in harmony and '"receiver-1"' in harmony, case.id
+        sofabaton = json.dumps([e.response for e in case.reads["mcp__sofabaton__sofabaton_list_devices"]])
+        assert '"tv-2"' in sofabaton, case.id
+        assert "mcp__webos__webos_list_tvs" in case.reads, case.id
+        # Every activity can be described by its name and by its ref.
+        described = {e.when.get("activity") for e in case.reads["mcp__harmony__harmony_describe_activity"]}
+        for entry in case.reads["mcp__harmony__harmony_list_activities"]:
+            for activity in entry.response["result"]:
+                assert {activity["name"], activity["ref"]} <= described, (case.id, activity["name"])
+
+
 @pytest.mark.parametrize("pattern_index", [0, 1])
 def test_routing_cases_pass_when_the_allowed_call_is_made(
     home: Home, snapshots: dict[str, ServerSnapshot], pattern_index: int

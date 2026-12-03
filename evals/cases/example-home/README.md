@@ -9,6 +9,9 @@ Everything in it is placeholder data. Tool and argument names are the real ones 
   "Play Console" and "Watch TV".
 - `hub-2` (Sofabaton) runs `tv-2` (webOS) in a second room, with one activity, "Watch TV".
 - `tv-3` (webOS) is under no hub: it is controlled directly.
+- The wiring is in `[home] notes` (given to the model only with `--with-notes`) and in the scripted
+  reads: `harmony_list_devices`, `harmony_describe_activity` and `sofabaton_list_devices` name the devices
+  each hub runs, so a model that looks for the hub in front of a TV can find it.
 - Addresses are from `192.0.2.0/24`; a Batocera cabinet is installed only for the ROM-name case.
 
 ## Cases

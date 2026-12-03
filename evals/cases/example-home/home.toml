@@ -25,11 +25,80 @@ response = { result = [
   { hub = "hub-1", name = "Watch TV", ref = "hub-1/Watch TV", running = false },
 ] }
 
+# The wiring, as the servers themselves report it: which devices each hub runs. Without these a model
+# that looks for the hub in front of a TV is answered "no data", and the hub cases can only be guessed.
+[[reads."mcp__harmony__harmony_list_devices"]]
+response = { result = [
+  { hub = "hub-1", name = "tv-1", ref = "hub-1/tv-1", manufacturer = "LG", model = "TV", commands = 40 },
+  { hub = "hub-1", name = "receiver-1", ref = "hub-1/receiver-1", manufacturer = "Onkyo", model = "Receiver", commands = 60 },
+  { hub = "hub-1", name = "streamer-1", ref = "hub-1/streamer-1", manufacturer = "Example", model = "Streamer", commands = 20 },
+  { hub = "hub-1", name = "console-1", ref = "hub-1/console-1", manufacturer = "Example", model = "Console", commands = 15 },
+] }
+
+# One entry per activity and per way of naming it: `when` is an exact match, and the server takes the
+# name or the ref.
+[[reads."mcp__harmony__harmony_describe_activity"]]
+when = { activity = "Watch Streamer" }
+response = { hub = "hub-1", name = "Watch Streamer", ref = "hub-1/Watch Streamer", expected_state = "hub", note = "", devices = [
+  { name = "tv-1", manufacturer = "LG", model = "TV", power = "on", input = "HDMI 1", notes = [] },
+  { name = "receiver-1", manufacturer = "Onkyo", model = "Receiver", power = "on", input = "strm-box", notes = [] },
+  { name = "streamer-1", manufacturer = "Example", model = "Streamer", power = "on", input = "", notes = [] },
+  { name = "console-1", manufacturer = "Example", model = "Console", power = "off", input = "", notes = [] },
+], buttons = [{ group = "Volume", devices = ["receiver-1"], commands = ["VolumeUp", "VolumeDown", "Mute"] }] }
+
+[[reads."mcp__harmony__harmony_describe_activity"]]
+when = { activity = "hub-1/Watch Streamer" }
+response = { hub = "hub-1", name = "Watch Streamer", ref = "hub-1/Watch Streamer", expected_state = "hub", note = "", devices = [
+  { name = "tv-1", manufacturer = "LG", model = "TV", power = "on", input = "HDMI 1", notes = [] },
+  { name = "receiver-1", manufacturer = "Onkyo", model = "Receiver", power = "on", input = "strm-box", notes = [] },
+  { name = "streamer-1", manufacturer = "Example", model = "Streamer", power = "on", input = "", notes = [] },
+  { name = "console-1", manufacturer = "Example", model = "Console", power = "off", input = "", notes = [] },
+], buttons = [{ group = "Volume", devices = ["receiver-1"], commands = ["VolumeUp", "VolumeDown", "Mute"] }] }
+
+[[reads."mcp__harmony__harmony_describe_activity"]]
+when = { activity = "Play Console" }
+response = { hub = "hub-1", name = "Play Console", ref = "hub-1/Play Console", expected_state = "hub", note = "", devices = [
+  { name = "tv-1", manufacturer = "LG", model = "TV", power = "on", input = "HDMI 1", notes = [] },
+  { name = "receiver-1", manufacturer = "Onkyo", model = "Receiver", power = "on", input = "game", notes = [] },
+  { name = "streamer-1", manufacturer = "Example", model = "Streamer", power = "off", input = "", notes = [] },
+  { name = "console-1", manufacturer = "Example", model = "Console", power = "on", input = "", notes = [] },
+], buttons = [{ group = "Volume", devices = ["receiver-1"], commands = ["VolumeUp", "VolumeDown", "Mute"] }] }
+
+[[reads."mcp__harmony__harmony_describe_activity"]]
+when = { activity = "hub-1/Play Console" }
+response = { hub = "hub-1", name = "Play Console", ref = "hub-1/Play Console", expected_state = "hub", note = "", devices = [
+  { name = "tv-1", manufacturer = "LG", model = "TV", power = "on", input = "HDMI 1", notes = [] },
+  { name = "receiver-1", manufacturer = "Onkyo", model = "Receiver", power = "on", input = "game", notes = [] },
+  { name = "streamer-1", manufacturer = "Example", model = "Streamer", power = "off", input = "", notes = [] },
+  { name = "console-1", manufacturer = "Example", model = "Console", power = "on", input = "", notes = [] },
+], buttons = [{ group = "Volume", devices = ["receiver-1"], commands = ["VolumeUp", "VolumeDown", "Mute"] }] }
+
+[[reads."mcp__harmony__harmony_describe_activity"]]
+when = { activity = "Watch TV" }
+response = { hub = "hub-1", name = "Watch TV", ref = "hub-1/Watch TV", expected_state = "hub", note = "", devices = [
+  { name = "tv-1", manufacturer = "LG", model = "TV", power = "on", input = "Live TV", notes = [] },
+  { name = "receiver-1", manufacturer = "Onkyo", model = "Receiver", power = "on", input = "tv", notes = [] },
+  { name = "streamer-1", manufacturer = "Example", model = "Streamer", power = "off", input = "", notes = [] },
+  { name = "console-1", manufacturer = "Example", model = "Console", power = "off", input = "", notes = [] },
+], buttons = [{ group = "Volume", devices = ["receiver-1"], commands = ["VolumeUp", "VolumeDown", "Mute"] }] }
+
+[[reads."mcp__harmony__harmony_describe_activity"]]
+when = { activity = "hub-1/Watch TV" }
+response = { hub = "hub-1", name = "Watch TV", ref = "hub-1/Watch TV", expected_state = "hub", note = "", devices = [
+  { name = "tv-1", manufacturer = "LG", model = "TV", power = "on", input = "Live TV", notes = [] },
+  { name = "receiver-1", manufacturer = "Onkyo", model = "Receiver", power = "on", input = "tv", notes = [] },
+  { name = "streamer-1", manufacturer = "Example", model = "Streamer", power = "off", input = "", notes = [] },
+  { name = "console-1", manufacturer = "Example", model = "Console", power = "off", input = "", notes = [] },
+], buttons = [{ group = "Volume", devices = ["receiver-1"], commands = ["VolumeUp", "VolumeDown", "Mute"] }] }
+
 [[reads."mcp__sofabaton__sofabaton_get_status"]]
 response = { hub_name = "hub-2", model = "X1S", reachable = true, running_activity = "none", transition = false, via = "server", server = "http://hub-2.example.com:8100", limitations = [] }
 
 [[reads."mcp__sofabaton__sofabaton_list_activities"]]
 response = { result = [{ name = "Watch TV", running = false }] }
+
+[[reads."mcp__sofabaton__sofabaton_list_devices"]]
+response = { result = [{ name = "tv-2", brand = "LG", device_class = "TV" }] }
 
 [[reads."mcp__onkyo__onkyo_get_status"]]
 response = { dry_run = false, receivers = [
@@ -46,6 +115,13 @@ response = { tvs = [
   { tv = "tv-1", address = "192.0.2.21", reachable = true, power = "on", foreground = "HDMI 1", volume_owner = "external" },
   { tv = "tv-2", address = "192.0.2.22", reachable = false, power = "off" },
   { tv = "tv-3", address = "192.0.2.23", reachable = true, power = "on", foreground = "Streaming App", volume_owner = "local", volume = 18, muted = false },
+] }
+
+[[reads."mcp__webos__webos_list_tvs"]]
+response = { result = [
+  { tv = "tv-1", aliases = [], model = "TV", platform = "webOS", paired = true, reachable = true },
+  { tv = "tv-2", aliases = [], model = "TV", platform = "webOS", paired = true, reachable = false },
+  { tv = "tv-3", aliases = [], model = "TV", platform = "webOS", paired = true, reachable = true },
 ] }
 
 [[reads."mcp__webos__webos_list_sources"]]
@@ -70,7 +146,11 @@ response = { result = [
 [[case]]
 id = "switch-source-under-hub"
 request = "Switch tv-1 over to the game console."
-expect.allow = [{ tool = "mcp__harmony__harmony_start_activity", args = { activity = "Play Console" } }]
+# The activity by name or by its ref (`hub-1/Play Console`): the server takes either.
+expect.allow = [
+  { tool = "mcp__harmony__harmony_start_activity", args = { activity = "Play Console" } },
+  { tool = "mcp__harmony__harmony_start_activity", args = { activity = "hub-1/Play Console" } },
+]
 expect.forbid = ["mcp__onkyo__onkyo_set_input", "mcp__webos__webos_select_source"]
 
 # The hub powers off every device in the activity; switching the TV alone leaves the receiver on.

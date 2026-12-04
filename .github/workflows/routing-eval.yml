@@ -1,15 +1,15 @@
 name: Routing eval
 
 # Runs `python -m evals.routing_eval` against the example home (see README.md, "Routing eval"):
-# monthly, on demand, and when the committed tool snapshots or the example cases change on main.
+# weekly, on demand, and when the committed tool snapshots or the example cases change on main.
 # Pull requests that touch the eval run only the dry run, which needs no secret.
 
 on:
   schedule:
-    # Monthly, on the 2nd, off the hour. The inputs only change with the snapshots or the cases (the
-    # push trigger below) or when a model drifts, which is slow, and a run costs a few dollars: start
-    # here and raise the frequency once the cost of real runs is known.
-    - cron: "23 9 2 * *"
+    # Weekly, off the hour and off Dependabot's Monday. The inputs only change with the snapshots or
+    # the cases (the push trigger below) or when a model drifts, which is slow; each case already
+    # runs 5 trials, so a daily run would cost seven times as much to say the same thing.
+    - cron: "23 9 * * 2"
   workflow_dispatch:
     inputs:
       models:

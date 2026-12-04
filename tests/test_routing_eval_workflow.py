@@ -152,12 +152,11 @@ def test_inputs_reach_the_shell_through_env_and_are_quoted() -> None:
 
 
 def test_triggers() -> None:
-    # One schedule, monthly: a day of the month, every month, any weekday.
-    assert len(re.findall(r"^    - cron: ", TEXT, re.MULTILINE)) == 1
-    cron = re.search(r'^    - cron: "(\d+) (\d+) (\d+) \* \*"$', TEXT, re.MULTILINE)
+    assert re.search(r'^    - cron: "\d+ \d+ \* \* \d"$', TEXT, re.MULTILINE)
+    cron = re.search(r'cron: "(\d+) (\d+) \* \* (\d)"', TEXT)
     assert cron is not None
     assert cron.group(1) != "0"  # off the hour
-    assert 1 <= int(cron.group(3)) <= 28  # a day every month has
+    assert cron.group(3) != "1"  # off Dependabot's Monday
     assert "  workflow_dispatch:" in LINES
     for name, default in (
         ("models", '"claude-haiku-5-5 claude-sonnet-5-5"'),

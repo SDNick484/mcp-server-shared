@@ -424,7 +424,7 @@ python -m evals.routing_eval run --cases evals/cases/example-home \
 
 `--baseline FILE` takes the results JSON of an earlier run. The scheduled workflow compares with a file
 committed at `evals/baselines/example-home.json`, not with the previous run's artifact: against the
-previous run, a slow decline passes forever (each run only has to stay within 0.2 of the run before),
+previous run, a slow decline passes forever (each week only has to stay within 0.2 of the week before),
 artifacts expire, and the last run may itself have failed. A committed baseline is a fixed reference, and
 changing it is a reviewed diff. The workflow never pushes.
 
@@ -440,7 +440,7 @@ and relies on the gates.
 `.github/workflows/routing-eval.yml` runs the eval against `evals/cases/example-home` (and only that:
 a private home is never an input) with `claude-haiku-5-5` and `claude-sonnet-5-5`:
 
-- monthly (`23 9 2 * *`, the 2nd at 09:23 UTC, off the hour), by `workflow_dispatch` (inputs `models`,
+- weekly (`23 9 * * 2`, off the hour and off Dependabot's Monday), by `workflow_dispatch` (inputs `models`,
   `trials`, `max_cost_usd`, `dry_run`), and on a push to `main` that touches `evals/snapshots/**` or
   `evals/cases/example-home/**` (tool descriptions reach this repository only through the snapshots). A
   pull request that touches `evals/**` or the workflow file runs the `dry-run` job only.

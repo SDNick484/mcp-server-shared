@@ -1,6 +1,6 @@
 {
-  "commit": "69d8153661adc4f776cc830d3651dee599d9db1a",
-  "instructions": "Controls Onkyo/Integra AV receivers on the local network. In the home theater signal chain, the Onkyo AV Receiver acts as the Audio Switcher and Master Volume Owner: media sources (such as NVIDIA Shield TV) feed into AVR HDMI inputs (e.g. 'strm-box'), and the AVR routes video out to the display (LG webOS TV) while powering speakers directly. Always adjust volume here via onkyo_set_volume rather than on the display. Call onkyo_get_status first: it shows each receiver's zones (main, zone2, zone3) with power, volume, mute, and input. Pass `receiver` when multiple units are present, and `zone` for secondary rooms. Each receiver features one hardware network streaming player, shared by every zone whose input is 'net'.",
+  "commit": "35ce678c2da6f90a2186521b116ea1d566442c8b",
+  "instructions": "Controls Onkyo/Integra AV receivers on the local network. In the home theater signal chain, the Onkyo AV Receiver acts as the Audio Switcher and Master Volume Owner: media sources (such as NVIDIA Shield TV) feed into AVR HDMI inputs (e.g. 'strm-box'), and the AVR routes video out to the display (LG webOS TV) while powering speakers directly. Always adjust volume here via onkyo_set_volume rather than on the display. Call onkyo_get_status first: it shows each receiver's zones (main, zone2, zone3) with power, volume, mute, and input. Pass `receiver` when multiple units are present, and `zone` for secondary rooms. Each receiver features one hardware network streaming player, shared by every zone whose input is 'net'. A universal remote hub (a Harmony or Sofabaton server, when one is connected) may run a receiver. Before changing a receiver's power or input, check each hub server's device list for that receiver. If a hub runs it, use the hub's activity or power-off instead of this server: a hub tracks the state of its devices and loses track when one is changed behind its back. A receiver that no hub runs is controlled here directly, and volume is always set here.",
   "package": "onkyo_mcp",
   "server": "onkyo",
   "tools": [
@@ -11,7 +11,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "\n<use_case>\nSend transport playback commands (play, pause, stop, next, previous) to the network player.\n</use_case>\n<important_notes>\n- Controls the single shared network media player.\n- \"play\" resumes paused media; use `onkyo_play_station` to launch new stations.\n- Track skip availability is contingent on service rules (e.g., Pandora hourly skip quotas).\n</important_notes>\n",
+      "description": "Send transport playback commands (play, pause, stop, next, previous) to the network player.\n- Controls the single shared network media player.\n- \"play\" resumes paused media; use `onkyo_play_station` to launch new stations.\n- Track skip availability is contingent on service rules (e.g., Pandora hourly skip quotas).",
       "inputSchema": {
         "properties": {
           "action": {
@@ -22,27 +22,16 @@
               "next",
               "previous"
             ],
-            "title": "Action",
             "type": "string"
           },
           "receiver": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which receiver: its name or IP address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Receiver"
+            "type": "string"
           }
         },
         "required": [
           "action"
         ],
-        "title": "onkyo_control_playbackArguments",
         "type": "object"
       },
       "name": "onkyo_control_playback",
@@ -112,10 +101,9 @@
         "openWorldHint": true,
         "readOnlyHint": true
       },
-      "description": "\n<use_case>\nFind Onkyo, Integra, and Pioneer AV receivers on the local network.\nReturns each receiver's IP address, model, eISCP port, and MAC address.\n</use_case>\n<important_notes>\n- Broadcasts UDP packets to the LAN subnet; not needed when receivers are explicitly configured.\n- Use `onkyo_get_status` instead to query configured receivers by name.\n</important_notes>\n",
+      "description": "Find Onkyo, Integra, and Pioneer AV receivers on the local network. Returns each receiver's IP address, model, eISCP port, and MAC address.\n- Broadcasts UDP packets to the LAN subnet; not needed when receivers are explicitly configured.\n- Use `onkyo_get_status` instead to query configured receivers by name.",
       "inputSchema": {
         "properties": {},
-        "title": "onkyo_discover_receiversArguments",
         "type": "object"
       },
       "name": "onkyo_discover_receivers",
@@ -176,24 +164,14 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "\n<use_case>\nRetrieve metadata and playback state from the receiver's internal network player.\n</use_case>\n<important_notes>\n- Reports active service, station, track title, artist, album, and playback elapsed time.\n- Applicable to all zones configured with input=\"net\".\n- Menu on screen may differ from active playback during background browsing.\n</important_notes>\n",
+      "description": "Retrieve metadata and playback state from the receiver's internal network player.\n- Reports active service, station, track title, artist, album, and playback elapsed time.\n- Applicable to all zones configured with input=\"net\".\n- Menu on screen may differ from active playback during background browsing.",
       "inputSchema": {
         "properties": {
           "receiver": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which receiver: its name or IP address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Receiver"
+            "type": "string"
           }
         },
-        "title": "onkyo_get_now_playingArguments",
         "type": "object"
       },
       "name": "onkyo_get_now_playing",
@@ -312,42 +290,23 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "\n<use_case>\nQuery the operational status of configured AV receivers and their zones (main, zone2, zone3).\n</use_case>\n<important_notes>\n- Start here before issuing control commands to inspect power, volume, input, and mute status.\n- Without `receiver`, queries every configured receiver.\n- Unreachable receivers report reachable=false alongside failure details.\n- `net_zones` identifies which zones currently share the receiver's single network audio player.\n</important_notes>\n",
+      "description": "Query the operational status of configured AV receivers and their zones (main, zone2, zone3).\n- Start here before issuing control commands to inspect power, volume, input, and mute status.\n- Without `receiver`, queries every configured receiver.\n- Unreachable receivers report reachable=false alongside failure details.\n- `net_zones` identifies which zones currently share the receiver's single network audio player.",
       "inputSchema": {
         "properties": {
           "receiver": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which receiver: its name or IP address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Receiver"
+            "type": "string"
           },
           "zone": {
-            "anyOf": [
-              {
-                "enum": [
-                  "main",
-                  "zone2",
-                  "zone3"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Only this zone. Omit for every zone the receiver has (main, and zone2/zone3 if present).",
-            "title": "Zone"
+            "enum": [
+              "main",
+              "zone2",
+              "zone3"
+            ],
+            "type": "string"
           }
         },
-        "title": "onkyo_get_statusArguments",
         "type": "object"
       },
       "name": "onkyo_get_status",
@@ -540,24 +499,14 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "\n<use_case>\nList the available streaming network services supported and reported by the receiver.\n</use_case>\n<important_notes>\n- Entries marked `selectable: true` can be passed to `onkyo_select_net_service`.\n- Older models without self-description describe only standard services.\n</important_notes>\n",
+      "description": "List the available streaming network services supported and reported by the receiver.\n- Entries marked `selectable: true` can be passed to `onkyo_select_net_service`.\n- Older models without self-description describe only standard services.",
       "inputSchema": {
         "properties": {
           "receiver": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which receiver: its name or IP address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Receiver"
+            "type": "string"
           }
         },
-        "title": "onkyo_list_net_servicesArguments",
         "type": "object"
       },
       "name": "onkyo_list_net_services",
@@ -627,7 +576,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "\n<use_case>\nBrowse content, station playlists, and folders within a network streaming service.\n</use_case>\n<important_notes>\n- Navigate hierarchies by supplying intermediate directory names in `folder`.\n- Playable items returned can be passed directly to `onkyo_play_station`.\n- Switching away from an active playing service will stop music unless `interrupt=True` is provided.\n</important_notes>\n",
+      "description": "Browse content, station playlists, and folders within a network streaming service.\n- Navigate hierarchies by supplying intermediate directory names in `folder`.\n- Playable items returned can be passed directly to `onkyo_play_station`.\n- Switching away from an active playing service will stop music unless `interrupt=True` is provided.",
       "inputSchema": {
         "properties": {
           "folder": {
@@ -636,27 +585,16 @@
             "items": {
               "type": "string"
             },
-            "title": "Folder",
             "type": "array"
           },
           "interrupt": {
             "default": false,
             "description": "Browse even though it stops what another service is playing. Ask the user first; without it, this refuses rather than stop the music.",
-            "title": "Interrupt",
             "type": "boolean"
           },
           "receiver": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which receiver: its name or IP address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Receiver"
+            "type": "string"
           },
           "service": {
             "default": "pandora",
@@ -670,11 +608,9 @@
               "tunein",
               "music-server"
             ],
-            "title": "Service",
             "type": "string"
           }
         },
-        "title": "onkyo_list_stationsArguments",
         "type": "object"
       },
       "name": "onkyo_list_stations",
@@ -747,7 +683,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "\n<use_case>\nInitiate playback of a specific station, track, or preset from a network service.\n</use_case>\n<important_notes>\n- Station names can be discovered via `onkyo_list_stations`.\n- For nested content, supply the identical `folder` hierarchy used during browsing.\n- Audio routes to every zone currently switched to input \"net\".\n</important_notes>\n",
+      "description": "Initiate playback of a specific station, track, or preset from a network service.\n- Station names can be discovered via `onkyo_list_stations`.\n- For nested content, supply the identical `folder` hierarchy used during browsing.\n- Audio routes to every zone currently switched to input \"net\".",
       "inputSchema": {
         "properties": {
           "folder": {
@@ -756,21 +692,11 @@
             "items": {
               "type": "string"
             },
-            "title": "Folder",
             "type": "array"
           },
           "receiver": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which receiver: its name or IP address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Receiver"
+            "type": "string"
           },
           "service": {
             "default": "pandora",
@@ -784,18 +710,15 @@
               "tunein",
               "music-server"
             ],
-            "title": "Service",
             "type": "string"
           },
           "station": {
-            "title": "Station",
             "type": "string"
           }
         },
         "required": [
           "station"
         ],
-        "title": "onkyo_play_stationArguments",
         "type": "object"
       },
       "name": "onkyo_play_station",
@@ -867,21 +790,12 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "\n<use_case>\nSelect a streaming audio service (e.g., Pandora, Spotify, TuneIn) on the receiver's network player.\n</use_case>\n<important_notes>\n- The receiver has one network player shared across all zones whose input is set to \"net\".\n- To hear audio, set the desired zone's input to \"net\" via `onkyo_set_input`.\n- The requested service must be configured and authenticated on the receiver.\n- Call `onkyo_get_now_playing` to monitor playback after selection.\n</important_notes>\n",
+      "description": "Select a streaming audio service (e.g., Pandora, Spotify, TuneIn) on the receiver's network player.\n- The receiver has one network player shared across all zones whose input is set to \"net\".\n- To hear audio, set the desired zone's input to \"net\" via `onkyo_set_input`.\n- The requested service must be configured and authenticated on the receiver.\n- Call `onkyo_get_now_playing` to monitor playback after selection.",
       "inputSchema": {
         "properties": {
           "receiver": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which receiver: its name or IP address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Receiver"
+            "type": "string"
           },
           "service": {
             "enum": [
@@ -894,14 +808,12 @@
               "tunein",
               "music-server"
             ],
-            "title": "Service",
             "type": "string"
           }
         },
         "required": [
           "service"
         ],
-        "title": "onkyo_select_net_serviceArguments",
         "type": "object"
       },
       "name": "onkyo_select_net_service",
@@ -973,21 +885,12 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "\n<use_case>\nSwitch the active input source for an AV receiver zone.\n</use_case>\n<important_notes>\n- Names correspond to physical inputs: \"bd-dvd\", \"cbl-sat\", \"game\", \"strm-box\", \"tv\", \"net\", etc.\n- In home theater setups, streaming media devices (e.g. Shield TV) feed AVR inputs such as \"strm-box\".\n- \"same-as-main\" is valid only for zone2 and zone3.\n- Secondary zones may require being powered on prior to switching inputs.\n</important_notes>\n",
+      "description": "Switch the active input source for an AV receiver zone.\n- Names correspond to physical inputs: \"bd-dvd\", \"cbl-sat\", \"game\", \"strm-box\", \"tv\", \"net\", etc.\n- In home theater setups, streaming media devices (e.g. Shield TV) feed AVR inputs such as \"strm-box\".\n- \"same-as-main\" is valid only for zone2 and zone3.\n- Secondary zones may require being powered on prior to switching inputs.",
       "inputSchema": {
         "properties": {
           "receiver": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which receiver: its name or IP address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Receiver"
+            "type": "string"
           },
           "source": {
             "enum": [
@@ -1006,7 +909,6 @@
               "bluetooth",
               "same-as-main"
             ],
-            "title": "Source",
             "type": "string"
           },
           "zone": {
@@ -1017,14 +919,12 @@
               "zone2",
               "zone3"
             ],
-            "title": "Zone",
             "type": "string"
           }
         },
         "required": [
           "source"
         ],
-        "title": "onkyo_set_inputArguments",
         "type": "object"
       },
       "name": "onkyo_set_input",
@@ -1096,7 +996,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "\n<use_case>\nSet the main zone's surround sound or listening mode.\n</use_case>\n<important_notes>\n- Applies only to the main zone (surround audio processing).\n- \"direct\" and \"pure-audio\" bypass DSP; \"dolby-surround\" and \"dts-neural-x\" upmix audio to spatial layouts.\n- Receiver may reject modes that are incompatible with the incoming audio stream.\n</important_notes>\n",
+      "description": "Set the main zone's surround sound or listening mode.\n- Applies only to the main zone (surround audio processing).\n- \"direct\" and \"pure-audio\" bypass DSP; \"dolby-surround\" and \"dts-neural-x\" upmix audio to spatial layouts.\n- Receiver may reject modes that are incompatible with the incoming audio stream.",
       "inputSchema": {
         "properties": {
           "mode": {
@@ -1114,27 +1014,16 @@
               "game-rock",
               "game-sports"
             ],
-            "title": "Mode",
             "type": "string"
           },
           "receiver": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which receiver: its name or IP address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Receiver"
+            "type": "string"
           }
         },
         "required": [
           "mode"
         ],
-        "title": "onkyo_set_listening_modeArguments",
         "type": "object"
       },
       "name": "onkyo_set_listening_mode",
@@ -1206,25 +1095,15 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "\n<use_case>\nMute or unmute the audio output of an AV receiver zone.\n</use_case>\n<important_notes>\n- Defaults to the main zone; pass `zone` to mute secondary speaker zones.\n- Does not alter volume level settings, only toggles mute state.\n</important_notes>\n",
+      "description": "Mute or unmute the audio output of an AV receiver zone.\n- Defaults to the main zone; pass `zone` to mute secondary speaker zones.\n- Does not alter volume level settings, only toggles mute state.",
       "inputSchema": {
         "properties": {
           "muted": {
-            "title": "Muted",
             "type": "boolean"
           },
           "receiver": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which receiver: its name or IP address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Receiver"
+            "type": "string"
           },
           "zone": {
             "default": "main",
@@ -1234,14 +1113,12 @@
               "zone2",
               "zone3"
             ],
-            "title": "Zone",
             "type": "string"
           }
         },
         "required": [
           "muted"
         ],
-        "title": "onkyo_set_muteArguments",
         "type": "object"
       },
       "name": "onkyo_set_mute",
@@ -1313,28 +1190,18 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "\n<use_case>\nTurn an AV receiver zone on or put it into standby.\n</use_case>\n<important_notes>\n- Defaults to the main zone; target other rooms with `zone=\"zone2\"` or `zone=\"zone3\"`.\n- Zones operate independently (e.g., zone2 can play while main is in standby).\n- Hardware relays are rate-limited to avoid physical wear; rapid cycles will be refused.\n- Some models take up to 15 seconds after power-on before accepting audio/input commands.\n</important_notes>\n",
+      "description": "Turn an AV receiver zone on or put it into standby.\n- Defaults to the main zone; target other rooms with `zone=\"zone2\"` or `zone=\"zone3\"`.\n- Zones operate independently (e.g., zone2 can play while main is in standby).\n- Hardware relays are rate-limited to avoid physical wear; rapid cycles will be refused.\n- Some models take up to 15 seconds after power-on before accepting audio/input commands.",
       "inputSchema": {
         "properties": {
           "receiver": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which receiver: its name or IP address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Receiver"
+            "type": "string"
           },
           "state": {
             "enum": [
               "on",
               "off"
             ],
-            "title": "State",
             "type": "string"
           },
           "zone": {
@@ -1345,14 +1212,12 @@
               "zone2",
               "zone3"
             ],
-            "title": "Zone",
             "type": "string"
           }
         },
         "required": [
           "state"
         ],
-        "title": "onkyo_set_powerArguments",
         "type": "object"
       },
       "name": "onkyo_set_power",
@@ -1424,28 +1289,18 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "\n<use_case>\nSet the volume level for a specific AV receiver zone.\n</use_case>\n<important_notes>\n- Onkyo is the master audio owner in the signal chain; use this tool rather than TV\n  volume when external speakers/AVR are used.\n- Accepts 0-100 on the front-panel scale (supports 0.5 increments on newer receivers).\n- Levels exceeding the configured zone safety cap are automatically clamped.\n- Zones feeding fixed-level amplifiers will reject volume adjustments.\n</important_notes>\n",
+      "description": "Set the volume level for a specific AV receiver zone.\n- Onkyo is the master audio owner in the signal chain; use this tool rather than TV volume when external speakers/AVR are used.\n- Accepts 0-100 on the front-panel scale (supports 0.5 increments on newer receivers).\n- Levels exceeding the configured zone safety cap are automatically clamped.\n- Zones feeding fixed-level amplifiers will reject volume adjustments.",
       "inputSchema": {
         "properties": {
           "level": {
             "description": "Volume on the front panel's 0-100 scale.",
             "maximum": 100,
             "minimum": 0,
-            "title": "Level",
             "type": "number"
           },
           "receiver": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which receiver: its name or IP address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Receiver"
+            "type": "string"
           },
           "zone": {
             "default": "main",
@@ -1455,14 +1310,12 @@
               "zone2",
               "zone3"
             ],
-            "title": "Zone",
             "type": "string"
           }
         },
         "required": [
           "level"
         ],
-        "title": "onkyo_set_volumeArguments",
         "type": "object"
       },
       "name": "onkyo_set_volume",

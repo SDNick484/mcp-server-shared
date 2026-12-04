@@ -1,6 +1,6 @@
 {
-  "commit": "a89dfcd61659042841da7aa12c238ac89e4aa739",
-  "instructions": "Physical role: Display & Video Sink. Controls LG webOS TVs. Connects downstream of the AVR (Onkyo) or switches video inputs directly; delegates master volume control to the AVR when volume_owner is 'external'. Call webos_get_status first: it says whether each TV is on, what is in front, and (capabilities, limitations) what works on it. With several TVs, name one with `tv`; a call without it is refused rather than guessed. When a TV's sound goes to a receiver (volume_owner 'external'), volume belongs to the receiver's own server (onkyo_set_volume), not to this one. A TV that is off doesn't answer: power 'off' means off or off the network, and webos_set_power on wakes it. To type, prefer webos_insert_text over walking an on-screen keyboard with webos_send_key, where get_status lists text_input; it only reaches system text fields (LG's search), so for YouTube use webos_search_app.",
+  "commit": "0482ab5a3608ea87f04212b12f8b97976332784c",
+  "instructions": "Physical role: Display & Video Sink. Controls LG webOS TVs. Connects downstream of the AVR (Onkyo) or switches video inputs directly; delegates master volume control to the AVR when volume_owner is 'external'. Call webos_get_status first: it says whether each TV is on, what is in front, and (capabilities, limitations) what works on it. With several TVs, name one with `tv`; a call without it is refused rather than guessed. When a TV's sound goes to a receiver (volume_owner 'external'), volume belongs to the receiver's own server (onkyo_set_volume), not to this one. A TV that is off doesn't answer: power 'off' means off or off the network, and webos_set_power on wakes it. A universal remote hub (a Harmony or Sofabaton server, when one is connected) may run a TV. Before changing a TV's power or input, check each hub server's device list for that TV. If a hub runs it, use the hub's activity or power-off instead of this server: a hub tracks the state of its devices and loses track when one is changed behind its back. A TV that no hub runs is controlled here directly. To type, prefer webos_insert_text over walking an on-screen keyboard with webos_send_key, where get_status lists text_input; it only reaches system text fields (LG's search), so for YouTube use webos_search_app.",
   "package": "webos_mcp",
   "server": "webos",
   "tools": [
@@ -11,7 +11,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Delete characters before the cursor in the TV's focused text field (like Backspace).\n\n<use_case>\nCorrect a typo after webos_insert_text. To start over, webos_insert_text with replace=true is simpler.\n</use_case>\n\n<important_notes>\n- Same rules as `webos_insert_text`: a focused system text field only; refused otherwise.\n</important_notes>\n",
+      "description": "Delete characters before the cursor in the TV's focused text field (like Backspace).\nCorrect a typo after webos_insert_text. To start over, webos_insert_text with replace=true is simpler.\n- Same rules as `webos_insert_text`: a focused system text field only; refused otherwise.",
       "inputSchema": {
         "properties": {
           "count": {
@@ -19,24 +19,13 @@
             "description": "How many characters to delete (1-100).",
             "maximum": 100,
             "minimum": 1,
-            "title": "Count",
             "type": "integer"
           },
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
-        "title": "webos_delete_textArguments",
         "type": "object"
       },
       "name": "webos_delete_text",
@@ -90,24 +79,14 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Query current TV power state, foreground app or input, and audio configuration.\n\n<use_case>\nInspect TV state before issuing commands. Determine whether the TV is on, which source is active,\nand whether audio is handled locally or routed to an AVR.\n</use_case>\n\n<important_notes>\n- Start here before issuing media or input commands.\n- When `volume_owner` is \"external\", volume control belongs to the AVR (`onkyo_set_volume`), not this TV.\n- Stale status indicates the TV is in standby or powered off; wake with `webos_set_power(state=\"on\")`.\n</important_notes>\n",
+      "description": "Query current TV power state, foreground app or input, and audio configuration.\nInspect TV state before issuing commands. Determine whether the TV is on, which source is active, and whether audio is handled locally or routed to an AVR.\n- Start here before issuing media or input commands.\n- When `volume_owner` is \"external\", volume control belongs to the AVR (`onkyo_set_volume`), not this TV.\n- Stale status indicates the TV is in standby or powered off; wake with `webos_set_power(state=\"on\")`.",
       "inputSchema": {
         "properties": {
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
-        "title": "webos_get_statusArguments",
         "type": "object"
       },
       "name": "webos_get_status",
@@ -414,40 +393,28 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Type text into the TV's focused text field, instead of walking an on-screen keyboard with keys.\n\n<use_case>\nFill a search box or other text field on the TV in one call: e.g. open LG's search and type\n\"lofi beats\", then webos_submit_text.\n</use_case>\n\n<important_notes>\n- Only works where get_status lists `text_input`, and only in *system* text fields (LG's own\n  search, and fields that use the TV's keyboard). The field must already have focus.\n- Refused, with nothing sent, when no system field has focus. YouTube and Netflix draw their\n  own keyboards and never have one: use `webos_search_app` for YouTube, or `webos_send_key`\n  (arrows, ENTER) on the app's keyboard.\n- Confirmed by the field's reported length where the TV reports it; a warning says when not.\n</important_notes>\n",
+      "description": "Type text into the TV's focused text field, instead of walking an on-screen keyboard with keys.\nFill a search box or other text field on the TV in one call: e.g. open LG's search and type \"lofi beats\", then webos_submit_text.\n- Only works where get_status lists `text_input`, and only in *system* text fields (LG's own search, and fields that use the TV's keyboard). The field must already have focus.\n- Refused, with nothing sent, when no system field has focus. YouTube and Netflix draw their own keyboards and never have one: use `webos_search_app` for YouTube, or `webos_send_key` (arrows, ENTER) on the app's keyboard.\n- Confirmed by the field's reported length where the TV reports it; a warning says when not.",
       "inputSchema": {
         "properties": {
           "replace": {
             "default": false,
             "description": "True: replace everything in the field. False: add at the cursor.",
-            "title": "Replace",
             "type": "boolean"
           },
           "text": {
             "description": "What to type: one line, up to 200 characters (no newlines; submit with webos_submit_text).",
             "maxLength": 200,
             "minLength": 1,
-            "title": "Text",
             "type": "string"
           },
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
         "required": [
           "text"
         ],
-        "title": "webos_insert_textArguments",
         "type": "object"
       },
       "name": "webos_insert_text",
@@ -501,24 +468,14 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "List available apps and physical HDMI inputs on a TV.\n\n<use_case>\nDiscover valid source names and inputs to supply to `webos_select_source`.\n</use_case>\n\n<important_notes>\n- Returns allow-listed installed apps and connected HDMI inputs.\n- Use the returned `name` values as inputs for `webos_select_source`.\n</important_notes>\n",
+      "description": "List available apps and physical HDMI inputs on a TV.\nDiscover valid source names and inputs to supply to `webos_select_source`.\n- Returns allow-listed installed apps and connected HDMI inputs.\n- Use the returned `name` values as inputs for `webos_select_source`.",
       "inputSchema": {
         "properties": {
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
-        "title": "webos_list_sourcesArguments",
         "type": "object"
       },
       "name": "webos_list_sources",
@@ -583,10 +540,9 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "List the configured TVs.\n\n<use_case>\nEnumerate all configured TV targets, discovering accepted identifiers for the `tv` parameter,\nhardware models, and webOS firmware versions.\n</use_case>\n\n<important_notes>\n- Returns friendly names and aliases usable in the `tv` argument across all tools.\n- Read-only; queries local configuration and current connection states without sending network commands.\n</important_notes>\n",
+      "description": "List the configured TVs.\nEnumerate all configured TV targets, discovering accepted identifiers for the `tv` parameter, hardware models, and webOS firmware versions.\n- Returns friendly names and aliases usable in the `tv` argument across all tools.\n- Read-only; queries local configuration and current connection states without sending network commands.",
       "inputSchema": {
         "properties": {},
-        "title": "webos_list_tvsArguments",
         "type": "object"
       },
       "name": "webos_list_tvs",
@@ -671,7 +627,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Send media playback commands (play, pause, stop, fast forward, rewind).\n\n<use_case>\nControl playback state of currently active media app on the TV.\n</use_case>\n\n<important_notes>\n- Direct media endpoints may be ignored by certain third-party apps; use `webos_send_key`\n  with \"PLAY\" / \"PAUSE\" as fallback.\n- Operates on foreground media applications.\n</important_notes>\n",
+      "description": "Send media playback commands (play, pause, stop, fast forward, rewind).\nControl playback state of currently active media app on the TV.\n- Direct media endpoints may be ignored by certain third-party apps; use `webos_send_key` with \"PLAY\" / \"PAUSE\" as fallback.\n- Operates on foreground media applications.",
       "inputSchema": {
         "properties": {
           "action": {
@@ -682,27 +638,16 @@
               "rewind",
               "fast_forward"
             ],
-            "title": "Action",
             "type": "string"
           },
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
         "required": [
           "action"
         ],
-        "title": "webos_media_controlArguments",
         "type": "object"
       },
       "name": "webos_media_control",
@@ -758,41 +703,29 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Open an app straight to its search results for a query (YouTube).\n\n<use_case>\n\"Search YouTube for lofi beats\": opens YouTube on its results, with no typing. YouTube's own\nkeyboard doesn't take webos_insert_text, so this is the way to search it.\n</use_case>\n\n<important_notes>\n- Only works where get_status lists `app_search`: the app must be allow-listed and installed,\n  and older TVs (webOS 3.x) ignore the search and just open the app.\n- The server builds the link from the query; no URL is accepted.\n- Confirms the app is in front. The TV can't report whether the app ran the search.\n</important_notes>\n",
+      "description": "Open an app straight to its search results for a query (YouTube).\n\"Search YouTube for lofi beats\": opens YouTube on its results, with no typing. YouTube's own keyboard doesn't take webos_insert_text, so this is the way to search it.\n- Only works where get_status lists `app_search`: the app must be allow-listed and installed, and older TVs (webOS 3.x) ignore the search and just open the app.\n- The server builds the link from the query; no URL is accepted.\n- Confirms the app is in front. The TV can't report whether the app ran the search.",
       "inputSchema": {
         "properties": {
           "app": {
             "const": "youtube",
             "description": "Which app to search. Only YouTube has a search link.",
-            "title": "App",
             "type": "string"
           },
           "query": {
             "description": "What to search for, up to 100 characters.",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Query",
             "type": "string"
           },
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
         "required": [
           "app",
           "query"
         ],
-        "title": "webos_search_appArguments",
         "type": "object"
       },
       "name": "webos_search_app",
@@ -848,32 +781,21 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Launch an application or switch to a physical HDMI input.\n\n<use_case>\nSwitch video display to a streaming service (e.g. Netflix, YouTube) or an\nexternal HDMI input (e.g. AVR / game console).\n</use_case>\n\n<important_notes>\n- TV must be powered on.\n- Verifies the selected source is foregrounded before returning.\n- If switching to an external device connected through an AVR, ensure the\n  AVR input is also switched (`onkyo_set_input`).\n</important_notes>\n",
+      "description": "Launch an application or switch to a physical HDMI input.\nSwitch video display to a streaming service (e.g. Netflix, YouTube) or an external HDMI input (e.g. AVR / game console).\n- TV must be powered on.\n- Verifies the selected source is foregrounded before returning.\n- If switching to an external device connected through an AVR, ensure the AVR input is also switched (`onkyo_set_input`).",
       "inputSchema": {
         "properties": {
           "source": {
             "description": "An app or input name from webos_list_sources, e.g. 'netflix' or 'Onkyo'.",
-            "title": "Source",
             "type": "string"
           },
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
         "required": [
           "source"
         ],
-        "title": "webos_select_sourceArguments",
         "type": "object"
       },
       "name": "webos_select_source",
@@ -929,7 +851,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Send remote control key presses to the TV.\n\n<use_case>\nNavigate TV menus and on-screen dialogs (arrows, enter, back, home).\n</use_case>\n\n<important_notes>\n- Rate limited via token bucket (capacity 10, rate 3.0/s) to prevent runaway key flooding.\n- For media transport (play, pause, stop), prefer `webos_media_control`.\n- To type, prefer `webos_insert_text` (where get_status lists text_input) or, for YouTube,\n  `webos_search_app`. Walk an app's own on-screen keyboard with arrows and ENTER only when they refuse.\n</important_notes>\n",
+      "description": "Send remote control key presses to the TV.\nNavigate TV menus and on-screen dialogs (arrows, enter, back, home).\n- Rate limited via token bucket (capacity 10, rate 3.0/s) to prevent runaway key flooding.\n- For media transport (play, pause, stop), prefer `webos_media_control`.\n- To type, prefer `webos_insert_text` (where get_status lists text_input) or, for YouTube, `webos_search_app`. Walk an app's own on-screen keyboard with arrows and ENTER only when they refuse.",
       "inputSchema": {
         "properties": {
           "key": {
@@ -965,7 +887,6 @@
               "8",
               "9"
             ],
-            "title": "Key",
             "type": "string"
           },
           "repeat": {
@@ -973,27 +894,16 @@
             "description": "How many times to press the key (1-10).",
             "maximum": 10,
             "minimum": 1,
-            "title": "Repeat",
             "type": "integer"
           },
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
         "required": [
           "key"
         ],
-        "title": "webos_send_keyArguments",
         "type": "object"
       },
       "name": "webos_send_key",
@@ -1049,31 +959,20 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Mute or unmute the TV audio output.\n\n<use_case>\nSilence or restore TV audio output.\n</use_case>\n\n<important_notes>\n- When `volume_owner == 'external'`, calls are refused: use `onkyo_set_mute` on the audio receiver.\n</important_notes>\n",
+      "description": "Mute or unmute the TV audio output.\nSilence or restore TV audio output.\n- When `volume_owner == 'external'`, calls are refused: use `onkyo_set_mute` on the audio receiver.",
       "inputSchema": {
         "properties": {
           "muted": {
-            "title": "Muted",
             "type": "boolean"
           },
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
         "required": [
           "muted"
         ],
-        "title": "webos_set_muteArguments",
         "type": "object"
       },
       "name": "webos_set_mute",
@@ -1129,7 +1028,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Turn a TV on via Wake-on-LAN or off to standby.\n\n<use_case>\nPower on a TV for playback or turn it off to standby when finished.\n</use_case>\n\n<important_notes>\n- Powering on transmits Wake-on-LAN magic packets and awaits network readiness (up to 45s).\n- Rate limited to protect internal power relays from rapid power cycles.\n- To power off all configured TVs simultaneously, pass `tv=\"all\"`.\n</important_notes>\n",
+      "description": "Turn a TV on via Wake-on-LAN or off to standby.\nPower on a TV for playback or turn it off to standby when finished.\n- Powering on transmits Wake-on-LAN magic packets and awaits network readiness (up to 45s).\n- Rate limited to protect internal power relays from rapid power cycles.\n- To power off all configured TVs simultaneously, pass `tv=\"all\"`.",
       "inputSchema": {
         "properties": {
           "state": {
@@ -1137,27 +1036,16 @@
               "on",
               "off"
             ],
-            "title": "State",
             "type": "string"
           },
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
         "required": [
           "state"
         ],
-        "title": "webos_set_powerArguments",
         "type": "object"
       },
       "name": "webos_set_power",
@@ -1213,7 +1101,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Blank or restore the TV display panel without interrupting audio.\n\n<use_case>\nTurn off the OLED/LED panel during audio-only streaming or background music to save power and prevent panel burn-in.\n</use_case>\n\n<important_notes>\n- Audio and running applications continue uninterrupted.\n- Rate limited alongside power state modifications.\n- Check TV capabilities in `webos_get_status`; older webOS revisions may lack screen-off support.\n</important_notes>\n",
+      "description": "Blank or restore the TV display panel without interrupting audio.\nTurn off the OLED/LED panel during audio-only streaming or background music to save power and prevent panel burn-in.\n- Audio and running applications continue uninterrupted.\n- Rate limited alongside power state modifications.\n- Check TV capabilities in `webos_get_status`; older webOS revisions may lack screen-off support.",
       "inputSchema": {
         "properties": {
           "state": {
@@ -1221,27 +1109,16 @@
               "on",
               "off"
             ],
-            "title": "State",
             "type": "string"
           },
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
         "required": [
           "state"
         ],
-        "title": "webos_set_screenArguments",
         "type": "object"
       },
       "name": "webos_set_screen",
@@ -1297,34 +1174,23 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Set the audio volume level on the TV.\n\n<use_case>\nAdjust listening volume when using internal TV speakers.\n</use_case>\n\n<important_notes>\n- When `volume_owner == 'external'`, calls are refused: audio is routed to an\n  AVR/soundbar and `onkyo_set_volume` must be used instead.\n- Values above the TV's configured `max_volume` are safely clamped.\n</important_notes>\n",
+      "description": "Set the audio volume level on the TV.\nAdjust listening volume when using internal TV speakers.\n- When `volume_owner == 'external'`, calls are refused: audio is routed to an AVR/soundbar and `onkyo_set_volume` must be used instead.\n- Values above the TV's configured `max_volume` are safely clamped.",
       "inputSchema": {
         "properties": {
           "level": {
             "description": "Volume 0-100 (capped per TV by max_volume).",
             "maximum": 100,
             "minimum": 0,
-            "title": "Level",
             "type": "integer"
           },
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
         "required": [
           "level"
         ],
-        "title": "webos_set_volumeArguments",
         "type": "object"
       },
       "name": "webos_set_volume",
@@ -1380,24 +1246,14 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Press the keyboard's Enter in the TV's focused text field, e.g. to run a search.\n\n<use_case>\nRun the search after webos_insert_text.\n</use_case>\n\n<important_notes>\n- Same rules as `webos_insert_text`: a focused system text field only; refused otherwise.\n- Confirmed when the field gives up focus, as it does once the search runs.\n</important_notes>\n",
+      "description": "Press the keyboard's Enter in the TV's focused text field, e.g. to run a search.\nRun the search after webos_insert_text.\n- Same rules as `webos_insert_text`: a focused system text field only; refused otherwise.\n- Confirmed when the field gives up focus, as it does once the search runs.",
       "inputSchema": {
         "properties": {
           "tv": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
-            "title": "Tv"
+            "type": "string"
           }
         },
-        "title": "webos_submit_textArguments",
         "type": "object"
       },
       "name": "webos_submit_text",

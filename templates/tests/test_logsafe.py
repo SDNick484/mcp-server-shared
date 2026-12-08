@@ -436,6 +436,44 @@ def test_tracebacks_are_redacted_too():
     assert "192.0.2.147" not in out and JWT not in out and "x.x.x.147" in out
 
 
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        (f"x-{JWT} ok", "x-[jwt redacted] ok"),  # right after a "-", inside a longer base64url run
+        (f"eyJ-{JWT} ok", "[jwt redacted] ok"),  # the run's first "eyJ" starts it
+        (f"eyJ-eyJ-eyJ {JWT}", "eyJ-eyJ-eyJ [jwt redacted]"),  # a run that isn't one, then one that is
+        ("cfg_mqtt://user:hunter2@192.0.2.2", "cfg_mqtt://user:***@192.0.2.2"),  # the scheme is the whole word
+        ("git+ssh://user:hunter2@192.0.2.2/r", "git+ssh://user:***@192.0.2.2/r"),
+    ],
+)
+def test_secrets_inside_longer_runs(line, expected):
+    assert redact_secrets(line) == expected
+
+
+def test_pem_blocks_end_at_the_next_end_line():
+    cert = "-----BEGIN CERTIFICATE-----\nMIIBCgKCAQEA\n-----END CERTIFICATE-----"
+    assert redact_secrets(f"chain:\n{cert}\n{cert}\nok") == "chain:\n[pem redacted]\n[pem redacted]\nok"
+    # A BEGIN line with no END line after it is left alone.
+    assert redact_secrets(f"{cert} -----BEGIN X-----tail") == "[pem redacted] -----BEGIN X-----tail"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "a" * 50_000,  # every position of a run of letters could start a URL scheme
+        "a" * 25_000 + "://" + "b" * 25_000,  # ... and each would read the whole host
+        "eyJ-" * 12_500,  # every "eyJ" could start a JWT that runs to the end of the run
+        "-----BEGIN A" * 4_000,  # every BEGIN line could look for an END line to the end of the text
+    ],
+)
+def test_redaction_is_linear_in_the_line_length(line, custom_patterns):
+    # A client decides how long some logged lines are (a request path, a JWT's kid), and the
+    # formatter runs in the event loop, so no rule may do work in the square of a line's length.
+    start = time.perf_counter()
+    assert redact(line) == line
+    assert time.perf_counter() - start < 1.0
+
+
 def test_mask_ip():
     # IPv4 LAN addresses
     assert mask_ip("192.0.2.60") == "x.x.x.60"

@@ -48,6 +48,7 @@ KNOWN_SIBLINGS = (
     "mcp-server-batocera",
     "mcp-server-harmony",
     "mcp-server-misterfpga",
+    "mcp-server-omv",
     "mcp-server-onkyo",
     "mcp-server-pixelcade",
     "mcp-server-shieldtv",

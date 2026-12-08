@@ -3,8 +3,8 @@
 ## What this is
 
 `mcp-server-shared`: the single source of truth for the code the sibling MCP servers
-(`mcp-server-batocera`, `-harmony`, `-misterfpga`, `-onkyo`, `-pixelcade`, `-shieldtv`,
-`-sofabaton`, `-steam-backlog`, `-webos`) each carry a copy of.
+(`mcp-server-batocera`, `-harmony`, `-misterfpga`, `-omv`, `-onkyo`, `-pixelcade`,
+`-shieldtv`, `-sofabaton`, `-steam-backlog`, `-webos`) each carry a copy of.
 
 See `README.md` for the full layout, motivation, and the sync workflow.
 

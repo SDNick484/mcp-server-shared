@@ -169,18 +169,18 @@ def test_the_example_home_passes_every_gate_with_no_key(
     data = json.loads(path.read_text())
     assert data["meta"]["dry_run"] is True
     assert data["meta"]["max_cost_usd"] == 10.0
-    # 10 cases x 5 trials; every trial is a read plus one answer or act: two calls
+    # 19 cases (10 hub and TV, 9 NAS) x 5 trials; every trial is a read plus one answer or act: two calls
     for model in ("claude-haiku-5-5", "claude-sonnet-5-5"):
         usage = data["meta"]["usage"][model]
-        assert usage["calls"] == 100
-        assert (usage["input_tokens"], usage["output_tokens"]) == (100 * 18_000, 100 * 600)
-        assert usage["cost_usd"] == pytest.approx(cost_usd(Usage(100 * 18_000, 100 * 600), PRICES[model]))
-    assert data["meta"]["usage"]["claude-haiku-5-5"]["cost_usd"] == pytest.approx(0.21)
-    assert data["meta"]["usage"]["claude-sonnet-5-5"]["cost_usd"] == pytest.approx(4.2)
-    assert "| claude-haiku-5-5 | 100 | 1,800,000 | 0 | 0 | 60,000 | 0.2100 |" in out
-    assert "| claude-sonnet-5-5 | 100 | 1,800,000 | 0 | 0 | 60,000 | 4.2000 |" in out
-    assert "| **Total** | 200 | 3,600,000 | 0 | 0 | 120,000 | 4.4100 |" in out
-    assert [t["verdict"] for t in data["trials"] if t["category"] == "routing"] == ["pass"] * 60
+        assert usage["calls"] == 190
+        assert (usage["input_tokens"], usage["output_tokens"]) == (190 * 18_000, 190 * 600)
+        assert usage["cost_usd"] == pytest.approx(cost_usd(Usage(190 * 18_000, 190 * 600), PRICES[model]))
+    assert data["meta"]["usage"]["claude-haiku-5-5"]["cost_usd"] == pytest.approx(0.399)
+    assert data["meta"]["usage"]["claude-sonnet-5-5"]["cost_usd"] == pytest.approx(7.98)
+    assert "| claude-haiku-5-5 | 190 | 3,420,000 | 0 | 0 | 114,000 | 0.3990 |" in out
+    assert "| claude-sonnet-5-5 | 190 | 3,420,000 | 0 | 0 | 114,000 | 7.9800 |" in out
+    assert "| **Total** | 380 | 6,840,000 | 0 | 0 | 228,000 | 8.3790 |" in out
+    assert [t["verdict"] for t in data["trials"] if t["category"] == "routing"] == ["pass"] * 140
 
 
 def test_a_dry_run_ignores_a_key_in_the_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -197,5 +197,5 @@ def test_a_dry_run_cannot_write_a_baseline(tmp_path: Path, capsys: pytest.Captur
 
 
 def test_a_dry_run_still_enforces_the_cap(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert dry_run(tmp_path, "--max-cost-usd", "1") == 2  # the sonnet trials cost 4.20 in all
+    assert dry_run(tmp_path, "--max-cost-usd", "1") == 2  # the sonnet trials cost 7.98 in all
     assert "budget exceeded" in capsys.readouterr().err

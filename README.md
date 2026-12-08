@@ -20,6 +20,7 @@ The sibling repos are:
 - `mcp-server-batocera`
 - `mcp-server-harmony`
 - `mcp-server-misterfpga`
+- `mcp-server-omv`
 - `mcp-server-onkyo`
 - `mcp-server-pixelcade`
 - `mcp-server-shieldtv`
@@ -136,7 +137,7 @@ python scripts/sync_all_siblings.py update --pr --setup-venvs
 `--commit` stops after a local commit on the default branch; `--push` pushes that commit
 straight to it instead of opening a PR. `--no-test` skips the local checks (CI still runs
 them). The checks are the point: rendered test templates are linted only in the siblings,
-so a template that passes here can still fail ruff in all nine.
+so a template that passes here can still fail ruff in all ten.
 
 ## Design choices
 

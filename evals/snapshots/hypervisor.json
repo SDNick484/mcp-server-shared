@@ -1,0 +1,185 @@
+{
+  "commit": "stand-in (hand-written, not a sibling server)",
+  "instructions": "Manages a virtualization hypervisor and its guests: nodes, storage pools, virtual machines, backups of guests, and snapshots. This is the hypervisor layer: virtual machine disks and the storage pools that hold them, not what runs inside a guest or a separate NAS appliance. Read tools are safe to call; the write tools act on the guest at once and are not staged.",
+  "package": "stand_in_hypervisor",
+  "server": "hypervisor",
+  "tools": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Start a backup of one virtual machine into a storage pool.\nUse it when asked to \"back up the VM\".",
+      "inputSchema": {
+        "properties": {
+          "node": {
+            "description": "The node's name, for example node-1.",
+            "type": "string"
+          },
+          "storage": {
+            "description": "The pool to write the backup to.",
+            "type": "string"
+          },
+          "vmid": {
+            "description": "The virtual machine's ID.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "node",
+          "vmid",
+          "storage"
+        ],
+        "type": "object"
+      },
+      "name": "create_backup"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Take a snapshot of one virtual machine so it can be rolled back later.\nUse it when asked to \"snapshot the VM before I change it\".",
+      "inputSchema": {
+        "properties": {
+          "description": {
+            "description": "A short note.",
+            "type": "string"
+          },
+          "name": {
+            "description": "A name for the snapshot.",
+            "type": "string"
+          },
+          "node": {
+            "description": "The node's name, for example node-1.",
+            "type": "string"
+          },
+          "vmid": {
+            "description": "The virtual machine's ID.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "node",
+          "vmid",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "create_snapshot"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Show one node's storage pools with used and available space.\nUse it when asked how full a pool is on a given node.",
+      "inputSchema": {
+        "properties": {
+          "node": {
+            "description": "The node's name, for example node-1.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node"
+        ],
+        "type": "object"
+      },
+      "name": "get_node_storage"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List the hypervisor's nodes with their status, CPU, and memory.\nUse it when asked \"which nodes are up?\" or \"how loaded is the host?\".",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_nodes"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List the storage pools defined on the hypervisor cluster (disk images, ISOs, backups) with type and capacity.\nUse it when asked \"how much space is left for VM disks?\" or \"what storage pools exist?\".",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_storage"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List the virtual machines on the hypervisor, with state, CPU, memory, and attached disks.\nUse it when asked \"which VMs are running?\" or \"what disks does this VM have?\".",
+      "inputSchema": {
+        "properties": {
+          "node": {
+            "description": "Limit to one node.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "get_vms"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List the backups of virtual machines and containers held in a storage pool.\nUse it when asked \"when was this VM last backed up?\".",
+      "inputSchema": {
+        "properties": {
+          "storage": {
+            "description": "The storage pool to look in.",
+            "type": "string"
+          },
+          "vmid": {
+            "description": "Only this guest's backups.",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_backups"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Stop one virtual machine (a hard power off).\nUse it only when asked to stop or power off a VM.",
+      "inputSchema": {
+        "properties": {
+          "node": {
+            "description": "The node's name, for example node-1.",
+            "type": "string"
+          },
+          "vmid": {
+            "description": "The virtual machine's ID.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "node",
+          "vmid"
+        ],
+        "type": "object"
+      },
+      "name": "stop_vm"
+    }
+  ]
+}

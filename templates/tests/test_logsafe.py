@@ -430,7 +430,8 @@ def test_formatter_caps_a_runaway_message_before_redacting():
     record = logging.LogRecord("x", logging.WARNING, __file__, 1, "%s", (line,), None)
     out = RedactingFormatter("%(message)s").format(record)
     assert len(out) < logsafe.MAX_LOG_CHARS + 100
-    assert out.endswith(f"...[truncated {len(line) - logsafe.MAX_LOG_CHARS} chars]")
+    # The kept part is one unbroken run, the start of a token: it is dropped, and the count says so.
+    assert out == f"...[truncated {len(line)} chars]"
 
 
 def test_formatter_cap_leaves_normal_lines_alone_and_redacts_the_kept_part():
@@ -503,14 +504,75 @@ def test_a_value_cut_by_a_caller_is_redacted_mid_line():
         assert out.endswith(f"{marker} from x.x.x.9: invalid")
 
 
+# Values a rule hides only whole, with the rule that hides them: (value, kind, pattern, replacement).
+_WHOLE_VALUES = [
+    pytest.param("76561190000000042", "custom", r"\b7656119\d{10}\b", "[steamid]", id="custom-steamid"),
+    pytest.param("correct-horse-battery", "custom", r"correct-horse-battery", "***", id="custom-exact-password"),
+    pytest.param("192.0.2.123", None, None, None, id="ipv4"),
+    pytest.param("2001:db8::1234", None, None, None, id="ipv6"),
+    pytest.param("00:00:5e:00:53:af", None, None, None, id="mac"),
+    pytest.param("user@example.com", None, None, None, id="email"),
+    pytest.param(JWT, None, None, None, id="jwt"),
+    pytest.param("abcdef/ghijklmnop=", None, None, None, id="bearer-token-with-slash"),
+    pytest.param(
+        "123e4567-e89b-12d3-a456-426614174000",
+        "identifier",
+        r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b",
+        "[uuid]",
+        id="identifier-uuid",
+    ),
+]
+
+
+def _before_marker(out: str) -> str:
+    assert "...[truncated " in out
+    return out.split("...[truncated ", 1)[0]
+
+
+@pytest.mark.parametrize(("value", "kind", "pattern", "replacement"), _WHOLE_VALUES)
+def test_no_part_of_a_value_survives_in_front_of_a_cut(value, kind, pattern, replacement, custom_patterns):
+    if kind == "custom":
+        register_custom_pattern(pattern, replacement)
+    elif kind == "identifier":
+        register_identifier_pattern(pattern, replacement)
+    lead = "Bearer " if value.startswith("abcdef/") else ""
+    whole = _format_capped(f"see {lead}{value} ok")
+    assert value not in whole  # the rule does hide it whole
+    for split in range(1, len(value)):
+        kept = value[:split]
+        prefixes = tuple(value[:n] for n in range(1, split + 1))
+        # The formatter's own cap, landing inside the value.
+        filler = "x" * (logsafe.MAX_LOG_CHARS - len(lead) - split - 1)
+        out = _before_marker(_format_capped(f"{filler} {lead}{value} more text after"))
+        assert not out.endswith(prefixes), (split, out[-40:])
+        # A caller's cut (remote.py's _clip), with the line going on after the marker.
+        out = _format_capped(f"Denied POST /{lead}{kept}...[truncated 900 chars] from 192.0.2.9: invalid")
+        assert not _before_marker(out).endswith(prefixes), (split, out)
+        assert out.endswith(" chars] from x.x.x.9: invalid")
+
+
+def test_the_cut_count_includes_what_was_dropped():
+    out = _format_capped("word " + "a" * 9000)
+    assert out == "word ...[truncated 9000 chars]"
+    marker = "...[truncated 10 chars]"
+    assert logsafe._redact_cuts(f"GET /x/192.0.2.{marker} ok") == "GET /x/...[truncated 18 chars] ok"
+    # Nothing is dropped when the cut is already at a delimiter, or right after a redacted value.
+    assert logsafe._redact_cuts(f"GET /x/{marker} ok") == f"GET /x/{marker} ok"
+    assert logsafe._redact_cuts(f'{{"password": "abc{marker}') == f'{{"password": "***{marker}'
+
+
 def test_text_without_a_cut_marker_is_unchanged_by_the_cut_rules():
     assert logsafe._redact_cuts("-----BEGIN PRIVATE KEY-----\nabc") == "-----BEGIN PRIVATE KEY-----\nabc"
     assert logsafe._redact_cuts('{"password": "abc') == '{"password": "abc'
+    assert logsafe._redact_cuts("from 192.0.2.1") == "from 192.0.2.1"
 
 
 def test_cut_handling_is_linear():
     start = time.perf_counter()
     _format_capped("-----BEGIN A-----" * 2000 + '"password": "' * 2000 + "a://a:" * 2000)
+    # Many markers, each after a long run with no delimiter: the partial token is found once each.
+    logsafe._redact_cuts(("a" * 5000 + "...[truncated 1 chars]") * 20)
+    logsafe._redact_cuts("bearer " * 2000 + "...[truncated 1 chars]")
     assert time.perf_counter() - start < 2
 
 

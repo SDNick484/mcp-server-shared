@@ -491,6 +491,18 @@ def test_clip_cuts_long_values_and_says_how_much():
     assert remote._clip(None) == "None"
 
 
+@pytest.mark.anyio
+async def test_a_path_clipped_inside_an_address_logs_no_part_of_it(caplog):
+    # remote.py cuts the path; logsafe.py, which formats the line, drops what is left of the address.
+    logsafe = pytest.importorskip("__PKG__.logsafe")
+    path = "/" + "x" * (remote.LOG_VALUE_LIMIT - len("/192.0.2.")) + "/192.0.2.123/rest"
+    verifier = remote.AccessVerifier(POLICY, public_key)
+    await denial_log_for(verifier, path, [], caplog)
+    (record,) = [r for r in caplog.records if r.name == remote.__name__ and "Denied" in r.getMessage()]
+    out = logsafe.RedactingFormatter("%(message)s").format(record)
+    assert "192.0.2" not in out and "/...[truncated " in out
+
+
 async def denial_log_for(verifier, path, headers, caplog, *, local_only=False):
     caplog.set_level("WARNING", logger=remote.__name__)
     sent: list[dict] = []

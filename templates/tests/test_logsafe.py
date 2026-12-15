@@ -563,6 +563,65 @@ def test_redaction_is_linear_in_the_line_length(line, custom_patterns):
     assert time.perf_counter() - start < 1.0
 
 
+def _fill(head: str, unit: str) -> str:
+    """``head`` and then ``unit`` repeated, MAX_LOG_CHARS long: the most of a line any rule sees."""
+    return (head + unit * logsafe.MAX_LOG_CHARS)[: logsafe.MAX_LOG_CHARS]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        # _AUTHORIZATION: the whitespace between the separator and the scheme
+        pytest.param(_fill("authorization:", " "), id="authorization-colon-spaces"),
+        pytest.param(_fill("authorization=", "\n"), id="authorization-equals-newlines"),
+        pytest.param(_fill("Proxy-Authorization:", "\t"), id="proxy-authorization-tabs"),
+        pytest.param(_fill('Authorization: "', " "), id="authorization-quote-spaces"),
+        pytest.param(_fill("'authorization': ", "\n "), id="authorization-dict-key"),
+        # _HEADER_SECRET: every line start, and the whitespace after a name
+        pytest.param(_fill("", "\n"), id="header-newlines"),
+        pytest.param(_fill("", "\n \n"), id="header-newline-space-mix"),
+        pytest.param(_fill("", "\r\n"), id="header-crlf"),
+        pytest.param(_fill("token:", "\n"), id="header-name-then-newlines"),
+        pytest.param(_fill("token", " \n"), id="header-name-then-blank-lines"),
+        # Fixed earlier (_redact_pem, _redact_jwts); here so they stay fixed at the cap.
+        pytest.param(_fill("", "-----BEGIN A"), id="pem-begin-lines"),
+        pytest.param(_fill("", "eyJ-"), id="jwt-starts"),
+    ],
+)
+@pytest.mark.parametrize("rules", [redact, redact_secrets])
+def test_each_rule_is_linear_at_the_line_cap(line, rules):
+    # The formatter cuts a line to MAX_LOG_CHARS and then redacts it in the event loop, so a line of
+    # that length is the worst case a client can buy. A rule that backtracks over the whitespace in
+    # it takes seconds there; a linear one takes a few milliseconds even on a slow runner.
+    assert len(line) == logsafe.MAX_LOG_CHARS
+    start = time.perf_counter()
+    assert rules(line) == line
+    assert time.perf_counter() - start < 0.5
+
+
+@pytest.mark.parametrize(
+    "line, expected",
+    [
+        ("  x-api-key: S3CRET", "  x-api-key: ***"),  # indented
+        ("\tpassword:\tS3CRET", "\tpassword:\t***"),
+        ("token : S3CRET", "token : ***"),  # space before the colon
+        # A header dump: one value each. The value runs to the "\n", so a CRLF dump loses its "\r"s.
+        (
+            "Host: h\r\nCF-Access-Client-Secret: S3CRET\r\nX-Api-Key: S3CRET\r\n",
+            "Host: h\r\nCF-Access-Client-Secret: ***\nX-Api-Key: ***\n",
+        ),
+        ("\n\n  token: S3CRET\nnext", "\n\n  token: ***\nnext"),  # after blank lines
+        ("token:\nnext line", "token:\nnext line"),  # a name with no value: the next line is its own
+        ('Authorization: "Basic S3CRET"', 'Authorization: "Basic [redacted]"'),
+        ("authorization =  basic S3CRET", "authorization =  basic [redacted]"),
+        ("Authorization:\tBearer S3CRETS3CRET", "Authorization:\tBearer [redacted]"),
+    ],
+)
+def test_header_and_authorization_shapes(line, expected):
+    assert redact_secrets(line) == expected
+    assert redact(line) == expected
+
+
 def test_mask_ip():
     # IPv4 LAN addresses
     assert mask_ip("192.0.2.60") == "x.x.x.60"

@@ -503,6 +503,57 @@ async def test_a_path_clipped_inside_an_address_logs_no_part_of_it(caplog):
     assert "192.0.2" not in out and "/...[truncated " in out
 
 
+def test_clip_escapes_control_characters():
+    # A client-chosen value must not start a line of its own in the log.
+    assert remote._clip("/a\nb\rc\td") == "/a\\nb\\rc\\td"
+    assert remote._clip("\x00\x1b[31m\x7f") == "\\x00\\x1b[31m\\x7f"
+    assert remote._clip("\x85\x9b  ") == "\\x85\\x9b\\u2028\\u2029"  # C1, and Unicode line breaks
+    assert remote._clip("/café/日本") == "/café/日本"  # printable text stays as it is
+    # Escaped before the cut, so the cut keeps `limit` characters of what is logged, and the count is honest.
+    assert remote._clip("\n" * 10, 4) == "\\n\\n...[truncated 16 chars]"
+
+
+def denial_messages(caplog) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.name == remote.__name__ and "Denied" in r.getMessage()]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("site", ["access-denied", "forwarded"])
+async def test_a_denied_path_with_line_breaks_is_logged_as_one_line(caplog, site):
+    # Both denial sites; the server decodes %0A and %0D in the path to the characters themselves.
+    if site == "access-denied":
+        cfg, headers = automation_cfg(), {}
+    else:
+        cfg, headers = LOCAL, {"x-forwarded-for": "203.0.113.7"}
+    caplog.set_level("WARNING", logger=remote.__name__)
+    async with running(cfg, []) as base, httpx2.AsyncClient() as http:
+        resp = await http.post(f"{base}/thing/mcp%0Asecond%20line%0D%0Athird%0Dline", json={}, headers=headers)
+        assert resp.status_code == 403
+    (msg,) = denial_messages(caplog)
+    assert "\n" not in msg and "\r" not in msg
+    assert "/thing/mcp\\nsecond line\\r\\nthird\\rline" in msg
+
+
+@pytest.mark.anyio
+async def test_line_breaks_in_denial_error_text_are_escaped(caplog):
+    # PyJWT's key lookup puts the (client-chosen) key id into its error text, unquoted.
+    async def no_such_key(_token: str) -> object:
+        raise jwt.PyJWKClientError('Unable to find a signing key that matches: "k\nsecond line"')
+
+    verifier = remote.AccessVerifier(POLICY, no_such_key)
+    msg = await denial_log_for(verifier, "/mcp", [(remote.ACCESS_HEADER.encode(), token().encode())], caplog)
+    assert "\n" not in msg and "k\\nsecond line" in msg
+
+
+def test_authorization_log_escapes_line_breaks(caplog):
+    caplog.set_level("INFO", logger=remote.__name__)
+    caller = remote.Caller("automated", "token\n1", frozenset({"read"}))
+    remote._log_outcome(caller, "status", "read", "refused (bad\r\nvalue)")
+    (record,) = [r for r in caplog.records if r.name == remote.__name__]
+    expected = "Authorization: automated caller token\\n1, tool status, tier read: refused (bad\\r\\nvalue)"
+    assert record.getMessage() == expected
+
+
 async def denial_log_for(verifier, path, headers, caplog, *, local_only=False):
     caplog.set_level("WARNING", logger=remote.__name__)
     sent: list[dict] = []

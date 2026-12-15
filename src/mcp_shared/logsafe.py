@@ -94,7 +94,10 @@ _QUERY_SECRET = re.compile(rf"(?i)([?&](?:{_SECRET_NAMES}|key|code)=)[^&#\s\"'<>
 _JSON_SECRET = re.compile(rf"""(?i)(["'](?:{_SECRET_NAMES})["']\s*:\s*["'])[^"']+(["'])""")
 # A header line or "Name: value" pair outside JSON ("CF-Access-Client-Secret: 0123..."). The value
 # runs to the end of the line or the next comma/semicolon, so a header dump redacts one value each.
-_HEADER_SECRET = re.compile(rf"(?im)^(\s*(?:{_SECRET_NAMES})\s*:\s*)[^\s,;][^,;\n]*")
+# The whole match stays on one line: its whitespace is anything but "\n" ([^\S\n]), so from each line
+# start it reads that line only. With \s it ran on across every newline after each line start, which
+# is quadratic in a run of newlines.
+_HEADER_SECRET = re.compile(rf"(?im)^([^\S\n]*+(?:{_SECRET_NAMES})[^\S\n]*+:[^\S\n]*+)[^\s,;][^,;\n]*")
 # Shell/.env style, as a sibling might log its environment at debug: MQTT_PASSWORD=..., CF_ACCESS_AUD stays.
 _ENV_SECRET = re.compile(r"(?m)(\b[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|PSK)=)(?!\s|$)[^\s]+")
 # Cloudflare Access's session cookie, in Cookie: and Set-Cookie: lines and in cookie-jar reprs.
@@ -107,8 +110,10 @@ _JWT_START = re.compile(r"\beyJ[A-Za-z0-9_-]*")
 # carry the credential outright. Only after "Authorization:" (or a dict key) for the generic schemes,
 # so the word "basic" in prose is left alone; a bare "Bearer <token>" is still caught anywhere.
 _BEARER = re.compile(r"(?i)(\bbearer\s+)[A-Za-z0-9._~+/=-]{8,}")
+# The whitespace around the optional quote is possessive (*+): as two plain \s* it could split one
+# run of whitespace between them every possible way, quadratic in the length of the run.
 _AUTHORIZATION = re.compile(
-    r"""(?i)(\b(?:proxy-)?authorization["']?\s*[:=]\s*["']?\s*(?:basic|digest|token|apikey|api-key|negotiate|ntlm|hoba|mutual|dpop|scram-sha-\d+)\s+)[^\s"',;]+"""
+    r"""(?i)(\b(?:proxy-)?authorization["']?\s*[:=]\s*+["']?\s*+(?:basic|digest|token|apikey|api-key|negotiate|ntlm|hoba|mutual|dpop|scram-sha-\d+)\s+)[^\s"',;]+"""
 )
 # A key or certificate runs from a BEGIN line to the next END line (see _redact_pem).
 _PEM_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]+-----")

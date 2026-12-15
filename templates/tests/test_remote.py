@@ -491,12 +491,24 @@ def test_clip_cuts_long_values_and_says_how_much():
     assert remote._clip(None) == "None"
 
 
+@pytest.mark.anyio
+async def test_a_path_clipped_inside_an_address_logs_no_part_of_it(caplog):
+    # remote.py cuts the path; logsafe.py, which formats the line, drops what is left of the address.
+    logsafe = pytest.importorskip("__PKG__.logsafe")
+    path = "/" + "x" * (remote.LOG_VALUE_LIMIT - len("/192.0.2.")) + "/192.0.2.123/rest"
+    verifier = remote.AccessVerifier(POLICY, public_key)
+    await denial_log_for(verifier, path, [], caplog)
+    (record,) = [r for r in caplog.records if r.name == remote.__name__ and "Denied" in r.getMessage()]
+    out = logsafe.RedactingFormatter("%(message)s").format(record)
+    assert "192.0.2" not in out and "/...[truncated " in out
+
+
 def test_clip_escapes_control_characters():
     # A client-chosen value must not start a line of its own in the log.
     assert remote._clip("/a\nb\rc\td") == "/a\\nb\\rc\\td"
     assert remote._clip("\x00\x1b[31m\x7f") == "\\x00\\x1b[31m\\x7f"
-    assert remote._clip("\x85\x9b  ") == "\\x85\\x9b\\u2028\\u2029"  # C1, and Unicode line breaks
-    assert remote._clip("/café/日本") == "/café/日本"  # printable text stays as it is
+    assert remote._clip("\x85\x9b\u2028\u2029") == "\\x85\\x9b\\u2028\\u2029"  # C1, and Unicode line breaks
+    assert remote._clip("/caf\u00e9/\u65e5\u672c") == "/caf\u00e9/\u65e5\u672c"  # printable text stays as it is
     # Escaped before the cut, so the cut keeps `limit` characters of what is logged, and the count is honest.
     assert remote._clip("\n" * 10, 4) == "\\n\\n...[truncated 16 chars]"
 

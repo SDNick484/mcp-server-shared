@@ -45,12 +45,14 @@ SSH_REMOTE_BASE = f"git@github.com:{OWNER}"
 HTTPS_REMOTE_BASE = f"https://github.com/{OWNER}"
 # Used by `clone` when `gh repo list` isn't available (not installed, logged out, offline).
 KNOWN_SIBLINGS = (
+    "mcp-server-asusrouter",
     "mcp-server-batocera",
     "mcp-server-harmony",
     "mcp-server-misterfpga",
     "mcp-server-omv",
     "mcp-server-onkyo",
     "mcp-server-pixelcade",
+    "mcp-server-rew",
     "mcp-server-shieldtv",
     "mcp-server-sofabaton",
     "mcp-server-steam-backlog",

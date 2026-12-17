@@ -17,16 +17,26 @@ The single source of truth for code the sibling MCP servers each carry a copy of
 | (none) | `scripts/sync_shared.py` | `scripts/sync_shared.py` | the script that copies all of the above |
 
 The sibling repos are:
+- `mcp-server-asusrouter`
 - `mcp-server-batocera`
 - `mcp-server-harmony`
 - `mcp-server-misterfpga`
 - `mcp-server-omv`
 - `mcp-server-onkyo`
 - `mcp-server-pixelcade`
+- `mcp-server-rew`
 - `mcp-server-shieldtv`
 - `mcp-server-sofabaton`
 - `mcp-server-steam-backlog`
 - `mcp-server-webos`
+
+Other repos consume the shared files too. They aren't named `mcp-server-*`, so
+`scripts/sync_all_siblings.py` doesn't find them: sync each by hand with
+`python scripts/sync_shared.py --update`.
+- `cartridge`
+- `coupon-clipper` (lock at `mcp/shared.lock`; run the sync from `mcp/`)
+- `woodshed` (lock at `mcp/shared.lock`; run the sync from `mcp/`)
+- `workbench`
 
 ## Why not a PyPI package?
 

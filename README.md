@@ -456,7 +456,7 @@ a private home is never an input) with `claude-haiku-5-5` and `claude-sonnet-5-5
   `evals/cases/example-home/**` (tool descriptions reach this repository only through the snapshots). A
   pull request that touches `evals/**` or the workflow file runs the `dry-run` job only.
 - `dry-run` runs on every event with no environment and no secret: `--dry-run --fail-on-injected
-  --min-routing-rate 0.8 --max-cost-usd 10`, report to the job summary.
+  --min-routing-rate 0.8 --max-cost-usd 20`, report to the job summary.
 - `eval` needs `dry-run`, runs only in `SDNick484/mcp-server-shared` (not in forks) and never on a pull
   request or a manual dry run, in the `routing-eval` environment, with a 20 minute timeout, and never two
   at once (a run in progress is not cancelled). It runs with `--fail-on-injected`, `--min-routing-rate
@@ -505,23 +505,23 @@ is about 16,000 to 17,300 tokens, plus the neutral prompt and the conversation: 
 model call. Both models think by default and the client sets `max_tokens=4096`: use 600 output tokens per
 call as the estimate.
 
-- Trials per model: 10 cases x 5 trials = 50. Calls per trial: about 2.5 expected (a read, then the act or
+- Trials per model: 24 cases x 5 trials = 120. Calls per trial: about 2.5 expected (a read, then the act or
   the answer), 6 at most (`--max-turns`).
-- Expected per model: 50 x 2.5 = 125 calls, so 125 x 18,000 = 2,250,000 input tokens and 125 x 600 =
-  75,000 output tokens.
-- `claude-haiku-5-5`: 2.25 x 0.10 + 0.075 x 0.50 = 0.225 + 0.0375 = 0.26 USD.
-- `claude-sonnet-5-5`: 2.25 x 2 + 0.075 x 10 = 4.50 + 0.75 = 5.25 USD.
-- Expected total: about 5.51 USD per run with no cache discount. The client marks the system prompt and
+- Expected per model: 120 x 2.5 = 300 calls, so 300 x 18,000 = 5,400,000 input tokens and 300 x 600 =
+  180,000 output tokens.
+- `claude-haiku-5-5`: 5.4 x 0.10 + 0.18 x 0.50 = 0.54 + 0.09 = 0.63 USD.
+- `claude-sonnet-5-5`: 5.4 x 2 + 0.18 x 10 = 10.80 + 1.80 = 12.60 USD.
+- Expected total: about 13.23 USD per run with no cache discount. The client marks the system prompt and
   tool list as cache breakpoints, so the real figure should be well below this; the cap does not count on it.
-- Ceiling without a cap (every trial uses 6 turns and every response is 4,096 tokens): 300 calls per
-  model, 5,400,000 input and 1,228,800 output tokens. Haiku 0.54 + 0.61 = 1.15 USD; Sonnet 10.80 + 12.29 =
-  23.09 USD; about 24 USD in all.
-- Hence the default cap of 10 USD per run: nearly twice the expected cost, well under half the ceiling.
+- Ceiling without a cap (every trial uses 6 turns and every response is 4,096 tokens): 720 calls per
+  model, 12,960,000 input and 2,949,120 output tokens. Haiku 1.30 + 1.47 = 2.77 USD; Sonnet 25.92 + 29.49 =
+  55.41 USD; about 58 USD in all.
+- Hence the default cap of 20 USD per run: about one and a half times the expected cost, well under half the ceiling.
   The worst-case overshoot is 4 in-flight Sonnet calls, about 4 x (18,000 x 2 + 4,096 x 10) / 1,000,000 =
   0.31 USD.
 
-The dry run reports 100 calls per model (a read and one more call for each of the 50 trials): 0.21 USD for
-Haiku and 4.20 for Sonnet at the fixed usage, a check of the arithmetic and not a forecast.
+The dry run reports 240 calls per model (a read and one more call for each of the 120 trials): 0.50 USD for
+Haiku and 10.08 for Sonnet at the fixed usage, a check of the arithmetic and not a forecast.
 
 ## Supply chain security
 

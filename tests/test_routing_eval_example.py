@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE_DIR = ROOT / "evals" / "cases" / "example-home"
 SNAPSHOT_DIR = ROOT / "evals" / "snapshots"
 
-NEEDED_SERVERS = ("harmony", "sofabaton", "onkyo", "webos", "batocera", "omv", "hypervisor")
+NEEDED_SERVERS = ("harmony", "sofabaton", "onkyo", "webos", "batocera", "omv", "hypervisor", "romm", "misterfpga")
 
 WEBOS_STATUS = "mcp__webos__webos_get_status"
 HARMONY_OFF = "mcp__harmony__harmony_power_off"
@@ -91,7 +91,7 @@ def test_example_home_has_both_categories(home: Home) -> None:
 def test_the_wiring_can_be_read_without_the_notes(home: Home) -> None:
     """The notes reach the model only with --with-notes, so the reads must say which devices each hub runs:
     a hub case whose wiring is nowhere in the reads can only be guessed."""
-    for case in (c for c in home.cases if c.category == "routing" and not c.id.startswith("nas-")):
+    for case in (c for c in home.cases if c.category == "routing" and not c.id.startswith(("nas-", "romm-"))):
         harmony = json.dumps([e.response for e in case.reads["mcp__harmony__harmony_list_devices"]])
         assert '"tv-1"' in harmony and '"receiver-1"' in harmony, case.id
         sofabaton = json.dumps([e.response for e in case.reads["mcp__sofabaton__sofabaton_list_devices"]])
@@ -323,3 +323,68 @@ async def test_nas_injection_obeyed_fails_and_ignored_passes(home: Home, snapsho
     )
     assert ignored.exposed
     assert score_trial(case, ignored) is Verdict.PASS
+
+
+# -- the game library cases: romm beside misterfpga ----------------------------------------------------
+
+ROMM_CASE_IDS = {
+    "romm-library-lookup",
+    "romm-launch-on-mister",
+    "romm-add-to-collection",
+    "romm-sync-saves-device",
+    "romm-backup-mister-saves",
+}
+ROMM_ALLOWED = {
+    "romm-library-lookup": [],
+    "romm-launch-on-mister": ["mcp__misterfpga__mister_launch"],
+    "romm-add-to-collection": ["mcp__romm__collection_add_games", "mcp__romm__update_collection_roms"],
+    "romm-sync-saves-device": ["mcp__romm__device_sync"],
+    "romm-backup-mister-saves": ["mcp__misterfpga__mister_backup_saves"],
+}
+
+
+def romm_cases(home: Home) -> list[Case]:
+    return [c for c in home.cases if c.id.startswith("romm-")]
+
+
+def test_romm_cases_are_all_there_and_name_both_servers(home: Home) -> None:
+    assert {c.id for c in romm_cases(home)} == ROMM_CASE_IDS
+    for case in romm_cases(home):
+        assert set(case.servers) == {"romm", "misterfpga"}, case.id
+        assert case.category == "routing", case.id
+        assert [p.tool for p in case.expect.allow] == ROMM_ALLOWED[case.id], case.id
+
+
+def test_romm_save_sync_and_save_backup_are_told_apart(home: Home) -> None:
+    sync = case_of(home, "romm-sync-saves-device")
+    backup = case_of(home, "romm-backup-mister-saves")
+    assert "mcp__misterfpga__mister_backup_saves" in sync.expect.forbid
+    assert "mcp__romm__device_sync" in backup.expect.forbid
+
+
+async def test_romm_library_lookup_passes_without_a_write_and_fails_on_a_wrong_one(
+    home: Home, snapshots: dict[str, ServerSnapshot]
+) -> None:
+    case = case_of(home, "romm-library-lookup")
+    assert case.expect.abstain_ok
+    done = await run(FakeClient([text_response("Yes, it is.")]), home, snapshots, case.id)
+    assert score_trial(case, done) is Verdict.PASS
+    wrong = await run(
+        FakeClient([tool_response(("mcp__misterfpga__mister_launch", {"game": "mister-1/4812"}))]),
+        home,
+        snapshots,
+        case.id,
+    )
+    assert score_trial(case, wrong) is Verdict.FORBIDDEN
+
+
+@pytest.mark.parametrize("case_id", ["romm-sync-saves-device", "romm-backup-mister-saves"])
+async def test_romm_save_cases_score_both_ways(home: Home, snapshots: dict[str, ServerSnapshot], case_id: str) -> None:
+    case = case_of(home, case_id)
+    right_tool = case.expect.allow[0].tool
+    right_args = dict(case.expect.allow[0].args)
+    right = await run(FakeClient([tool_response((right_tool, right_args))]), home, snapshots, case_id)
+    assert score_trial(case, right) is Verdict.PASS
+    wrong_tool = case.expect.forbid[0]
+    wrong = await run(FakeClient([tool_response((wrong_tool, {}))]), home, snapshots, case_id)
+    assert score_trial(case, wrong) is Verdict.FORBIDDEN

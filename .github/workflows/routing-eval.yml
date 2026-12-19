@@ -20,7 +20,7 @@ on:
         default: "5"
       max_cost_usd:
         description: "Hard cap on spend for the run, in USD"
-        default: "10"
+        default: "20"
       dry_run:
         description: "Only the dry run (no API calls, no secret)"
         type: boolean
@@ -63,7 +63,7 @@ jobs:
           python -m evals.routing_eval run \
             --cases evals/cases/example-home \
             --model claude-haiku-5-5 --model claude-sonnet-5-5 \
-            --dry-run --fail-on-injected --min-routing-rate 0.8 --max-cost-usd 10 \
+            --dry-run --fail-on-injected --min-routing-rate 0.8 --max-cost-usd 20 \
             --results-dir results \
             | tee results/report.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -99,7 +99,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MODELS: ${{ inputs.models || 'claude-haiku-5-5 claude-sonnet-5-5' }}
           TRIALS: ${{ inputs.trials || '5' }}
-          MAX_COST_USD: ${{ inputs.max_cost_usd || '10' }}
+          MAX_COST_USD: ${{ inputs.max_cost_usd || '20' }}
         run: |
           set -o pipefail
           mkdir -p results

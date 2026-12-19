@@ -161,7 +161,7 @@ def test_triggers() -> None:
     for name, default in (
         ("models", '"claude-haiku-5-5 claude-sonnet-5-5"'),
         ("trials", '"5"'),
-        ("max_cost_usd", '"10"'),
+        ("max_cost_usd", '"20"'),
         ("dry_run", "false"),
     ):
         at = LINES.index(f"      {name}:")
@@ -212,7 +212,7 @@ def test_the_dry_run_job_runs_on_every_event_without_a_secret() -> None:
     assert "--dry-run" in text
     assert "--fail-on-injected" in text
     assert "--min-routing-rate 0.8" in text
-    assert "--max-cost-usd 10" in text
+    assert "--max-cost-usd 20" in text
     assert "--write-baseline" not in text
     assert 'pip install -e ".[dev,eval]"' in text
     assert '>> "$GITHUB_STEP_SUMMARY"' in text

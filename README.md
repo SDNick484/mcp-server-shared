@@ -303,7 +303,10 @@ Each server answers two health routes, both before the Access check and with the
   appended (a trailing slash on the path is dropped); there is no setting for it.
 
 200 `{"status": "ok", ...}` when healthy, 503 `{"status": "degraded", ...}` when the server's `health_check`
-says so (a device that's off, say). Both, in either case, add the code the server runs:
+says so (a device that's off, say). Requests share one run of `health_check`, and its answer stands for 5 seconds
+(`HEALTH_CHECK_INTERVAL`), because the routes are open to anyone and a check may ask a device: a burst of requests
+reaches the device once. A check that fails or is cancelled counts as degraded for that long too. Both routes, in
+either case, add the code the server runs:
 
 ```json
 {"status": "ok", "commit": "0123456789abcdef0123456789abcdef01234567", "repo": "SDNick484/mcp-server-webos"}

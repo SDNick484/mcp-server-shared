@@ -14,8 +14,8 @@ requires-python = ">=3.11"
 # What the shared modules need. Each sibling already depends on these; keep the
 # bounds in step with the siblings' own pyproject.toml.
 dependencies = [
-    "mcp>=2.3,<3",
-    "pyjwt[crypto]>=2.10",   # verifying Cloudflare Access assertions (remote.py)
+    "mcp>=2.4,<3",
+    "pyjwt[crypto]>=2.15",   # verifying Cloudflare Access assertions (remote.py)
     "uvicorn>=0.31",         # the HTTP transport (remote.py)
 ]
 

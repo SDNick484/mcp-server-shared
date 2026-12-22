@@ -80,3 +80,8 @@ software/systems engineer: be technical and concrete, with specific examples.
 - **Do not import across shared modules.** Each module must be self-contained so a sibling can
   adopt only the ones it needs.
 - **Run the sync script before testing.** Tests won't see your template changes until re-rendered.
+- **CI tests two `mcp` versions.** The `test` matrix installs the newest release the range allows;
+  the `floor` job pins `mcp` to the lower bound read from `pyproject.toml`, so the declared floor
+  stays tested. The siblings mirror the bound in their own `pyproject.toml` by hand, so raising it
+  here is followed by a sibling sweep. An installed sibling only moves to a newer `mcp` when the
+  floor rises or its venv is rebuilt: the installers upgrade with pip's "only if needed" strategy.

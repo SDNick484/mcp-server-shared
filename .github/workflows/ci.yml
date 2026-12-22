@@ -24,8 +24,8 @@ jobs:
       matrix:
         # 3.11 is the floor (tomllib in the sync script); 3.12 is what Alpine 3.20-3.22 ship in the
         # LXCs; 3.13 is Alpine edge and the desktop; 3.14 is ahead of the fleet, so a break there is
-        # a heads-up rather than an outage.
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        # a heads-up rather than an outage; 3.15 is further ahead, same reading.
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       # Actions pinned to a commit, not a tag: a tag can be moved. The comment is the version the
       # SHA was taken from; Dependabot (.github/dependabot.yml) bumps both together.
@@ -46,7 +46,54 @@ jobs:
       - run: ruff check --no-respect-gitignore tests
       - run: ruff format --check --no-respect-gitignore tests
       - run: mypy
-      - run: pytest --cov --cov-report=term-missing
+      # -W error: an mcp deprecation fails the run here, not at the next major. The class subclasses
+      # UserWarning, so a DeprecationWarning filter would not catch it.
+      - run: pytest --cov --cov-report=term-missing -W error::mcp.shared.exceptions.MCPDeprecationWarning
+
+  # The matrix above installs the newest mcp the range allows, so it never tests the floor. This
+  # job pins mcp to the floor declared in pyproject.toml and runs the tests there, so the bound
+  # stays true: raise it and this job follows, with no second copy of the number to forget.
+  # One Python (3.12, what the deployed containers run); lint and types are the test job's.
+  floor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,eval]"
+      # The floor is the lower bound of the `mcp` entry in [project].dependencies. Exit nonzero if
+      # it is not there (renamed, upper-bound only, a different operator), so the job fails
+      # instead of quietly testing whatever the install above resolved.
+      - name: Read the mcp floor from pyproject.toml
+        id: floor
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import re
+          import sys
+          import tomllib
+
+          with open("pyproject.toml", "rb") as f:
+              deps = tomllib.load(f)["project"]["dependencies"]
+          for dep in deps:
+              m = re.match(r"mcp\s*>=\s*([0-9][^,;\s]*)", dep)
+              if m:
+                  print(f"version={m.group(1)}")
+                  break
+          else:
+              sys.exit(f"no 'mcp>=' lower bound in [project].dependencies: {deps}")
+          PY
+      - name: Pin mcp to the floor
+        env:
+          MCP_FLOOR: ${{ steps.floor.outputs.version }}
+        run: |
+          test -n "$MCP_FLOOR"
+          pip install "mcp==$MCP_FLOOR"
+          pip show mcp | grep -i '^Version:'
+      - name: Render the shared tests
+        run: python scripts/sync_shared.py --source . --package mcp_shared
+      - run: pytest
 
   # A separate job so an advisory shows as its own red check, not as a failed test matrix.
   # One Python (3.12, what the deployed containers run). --skip-editable leaves out this project,

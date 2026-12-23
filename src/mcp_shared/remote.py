@@ -1064,8 +1064,15 @@ class AccessMiddleware:
                 caller = self.verifier.caller(claims, self.automation_tiers)
             except AccessDenied as exc:
                 client = scope.get("client") or ("?", 0)
+                # The address and the reason go before anything the client chose (the key id that can end
+                # the reason, the method, the path): a redaction rule that matches from one client value
+                # to the next (a PEM BEGIN and END line, an open quote) replaces all that is between them.
                 log.warning(
-                    "Denied %s %s from %s: %s", _clip(scope.get("method")), _clip(scope["path"]), client[0], _clip(exc)
+                    "Denied request from %s: %s: %s %s",
+                    client[0],
+                    _clip(exc),
+                    _clip(scope.get("method")),
+                    _clip(scope["path"]),
                 )
                 await _plain(send, 403, {"error": "forbidden"})
                 return

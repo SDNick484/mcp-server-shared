@@ -607,7 +607,42 @@ async def test_forwarded_denial_log_is_bounded_for_a_16kb_path(caplog):
 async def test_short_denial_paths_are_logged_whole(caplog):
     verifier = remote.AccessVerifier(POLICY, public_key)
     msg = await denial_log_for(verifier, "/thing/mcp", [], caplog)
-    assert msg.startswith("Denied POST /thing/mcp from 192.0.2.9: ") and "truncated" not in msg
+    assert msg.startswith("Denied request from 192.0.2.9: ") and msg.endswith(": POST /thing/mcp")
+    assert "truncated" not in msg
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("path", "kid"),
+    [
+        pytest.param("/-----BEGIN A-----", "-----END A-----", id="pem-begin-to-end"),
+        pytest.param("/-----END A-----", "-----BEGIN A-----", id="pem-end-to-begin"),
+        pytest.param("/-----BEGIN A-----", "k" * 1000, id="pem-begin-to-a-cut"),
+        pytest.param("/-----BEGIN A-----", "...[truncated 1 chars]", id="pem-begin-to-a-forged-cut"),
+        pytest.param('/"pin":"', "k", id="json-value-left-open"),
+        pytest.param("/x", '"pin":"', id="json-value-left-open-in-the-kid"),
+        pytest.param("/'pin':'", None, id="json-value-left-open-without-an-assertion"),
+    ],
+)
+async def test_redaction_syntax_in_client_values_keeps_the_address_and_reason(caplog, path, kid):
+    # logsafe.py replaces all from the start of a match to its end, so a match that starts in one client
+    # value and ends in another must not have the server's own text between the two.
+    logsafe = pytest.importorskip("__PKG__.logsafe")
+
+    async def no_such_key(_token: str) -> object:
+        raise jwt.PyJWKClientError(f'Unable to find a signing key that matches: "{kid}"')
+
+    headers = [] if kid is None else [(remote.ACCESS_HEADER.encode(), token().encode())]
+    await denial_log_for(remote.AccessVerifier(POLICY, no_such_key), path, headers, caplog)
+    (record,) = [r for r in caplog.records if r.name == remote.__name__ and "Denied" in r.getMessage()]
+    reason = (
+        "no Cloudflare Access assertion (request didn't come through Access)"
+        if kid is None
+        else "invalid Access assertion: Unable to find a signing key that matches: "
+    )
+    for addresses, shown in ((False, "192.0.2.9"), (True, "x.x.x.9")):
+        out = logsafe.RedactingFormatter("%(message)s", addresses=addresses).format(record)
+        assert out.startswith(f"Denied request from {shown}: {reason}")
 
 
 @pytest.mark.anyio

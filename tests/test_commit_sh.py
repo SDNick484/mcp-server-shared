@@ -98,7 +98,28 @@ def test_checkout_uses_its_head(git, tmp_path):
 def test_relative_checkout_uses_its_head(git, tmp_path):
     head = git_repo(tmp_path / "checkout")
     res = git(f"commit_source . {REPO}", real_git=True, cwd=tmp_path / "checkout")
-    assert (res.returncode, res.stdout) == (0, f".\n{head}\n"), res.stderr
+    assert (res.returncode, res.stdout) == (0, f"{tmp_path / 'checkout'}\n{head}\n"), res.stderr
+
+
+def test_bare_directory_name_is_installed_by_path(git, tmp_path):
+    # pip would look "mcp-server-demo" up on PyPI, while the stamp named the checkout's HEAD
+    head = git_repo(tmp_path / "mcp-server-demo")
+    res = git(f"commit_source mcp-server-demo {REPO}", real_git=True, cwd=tmp_path)
+    assert (res.returncode, res.stdout) == (0, f"{tmp_path / 'mcp-server-demo'}\n{head}\n"), res.stderr
+
+
+def test_bare_directory_name_without_git_is_installed_by_path(git, tmp_path):
+    (tmp_path / "mcp-server-demo").mkdir()
+    res = git(f"commit_source mcp-server-demo {REPO}", status=128, cwd=tmp_path)
+    assert (res.returncode, res.stdout) == (0, f"{tmp_path / 'mcp-server-demo'}\n\n"), res.stderr
+
+
+def test_bare_directory_name_ignores_cdpath(git, tmp_path, monkeypatch):
+    git_repo(tmp_path / "elsewhere" / "mcp-server-demo")
+    head = git_repo(tmp_path / "here" / "mcp-server-demo")
+    monkeypatch.setenv("CDPATH", str(tmp_path / "elsewhere"))
+    res = git(f"commit_source mcp-server-demo {REPO}", real_git=True, cwd=tmp_path / "here")
+    assert (res.returncode, res.stdout) == (0, f"{tmp_path / 'here' / 'mcp-server-demo'}\n{head}\n"), res.stderr
 
 
 def test_a_plain_directory_inside_another_repo_gives_no_commit(git, tmp_path):

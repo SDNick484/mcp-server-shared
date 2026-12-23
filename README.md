@@ -330,7 +330,7 @@ the same commit, and writes `COMMIT` only **after** pip succeeds:
 | `SOURCE` | Installs | Stamps |
 | --- | --- | --- |
 | `git+https://github.com/<REPO>` (the default) | `git+https://github.com/<REPO>@<sha>`, `<sha>` from `git ls-remote` of `main` | `<sha>` and `<REPO>` |
-| a checkout directory | the directory | its `git rev-parse HEAD`, if it is the top of a git checkout |
+| a checkout directory | the directory, by its absolute path | its `git rev-parse HEAD`, if it is the top of a git checkout |
 | any other pip spec | the spec | nothing (any old `COMMIT` is removed) |
 
 If `ls-remote` fails, the install stops rather than install an unpinned copy. In the sibling's install.sh, add

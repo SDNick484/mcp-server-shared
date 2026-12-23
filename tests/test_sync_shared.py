@@ -231,6 +231,60 @@ def test_manifest_paths_must_stay_inside_the_repo(github, sibling, bad):
     assert not (sibling.parent / "escape.py").exists()
 
 
+GIT_METADATA = [
+    ".git/config",
+    ".git/hooks/pre-commit",
+    ".git",
+    "tests/x/.git/config",
+    ".GIT/config",
+    ".git./config",
+    ".git /config",
+    ".git::$INDEX_ALLOCATION/config",
+    ".g\u200cit/config",
+    "git~1/config",
+    "HEAD",
+    "tests/fixture/HEAD",
+    "tests/head",
+]
+
+
+@pytest.mark.parametrize("flags", [(), ("--force",), ("--check",), ("--dry-run",)], ids=lambda f: "".join(f) or "plain")
+@pytest.mark.parametrize("target", GIT_METADATA)
+def test_a_manifest_cannot_write_git_metadata(github, sibling, capsys, target, flags):
+    sync, commits, _ = github
+    commits[OLD]["shared.toml"] = MANIFEST.replace(b'"tests/test_thing.py"', f'"{target}"'.encode())
+    before = sorted(sibling.rglob("*"))
+    assert run(sync, sibling, *flags) == 2
+    assert "must not be git metadata" in capsys.readouterr().err
+    assert sorted(sibling.rglob("*")) == before  # refused before any file is written
+
+
+def test_a_package_name_cannot_complete_a_git_target(github, sibling, capsys):
+    sync, commits, _ = github
+    commits[OLD]["shared.toml"] = MANIFEST.replace(b"src/__PKG__/thing.py", b".__PKG__/config")
+    lock = sibling / "shared.lock"
+    lock.write_text(lock.read_text().replace('package = "demo_mcp"', 'package = "git"'))
+    assert run(sync, sibling) == 2
+    assert "must not be git metadata" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("target", [".gitattributes", ".github/x.yml", "tests/HEAD.md", "HEAD/x.py", "git/config"])
+def test_targets_that_only_resemble_git_metadata_are_written(github, sibling, target):
+    sync, commits, _ = github
+    commits[OLD]["shared.toml"] = MANIFEST.replace(b'"tests/test_thing.py"', f'"{target}"'.encode())
+    assert run(sync, sibling) == 0
+    assert (sibling / target).is_file()
+
+
+def test_write_files_refuses_git_metadata_through_a_symlink(tmp_path):
+    sync = load_script()
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "link").symlink_to(".git")
+    with pytest.raises(sync.SyncError, match="resolves to git metadata"):
+        sync.write_files(tmp_path, {"link/config": b"[core]\n"})
+    assert not (tmp_path / ".git" / "config").exists()
+
+
 @pytest.mark.parametrize(
     ("lock", "message"),
     [

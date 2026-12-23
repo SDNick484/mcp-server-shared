@@ -1,6 +1,6 @@
 {
-  "commit": "172c44d76d3c9b63ccf52b92f798aa02998a7d95",
-  "instructions": "Controls Logitech Harmony Hubs, usually one per TV. Call harmony_get_status first: it lists each hub by name, whether it is on, and its running activity. Prefer activities: harmony_start_activity (e.g. 'Watch Shield') powers the right devices and switches inputs; harmony_power_off turns a hub's devices off. For buttons, harmony_send_command without a device goes through the running activity. Names can be hub-qualified ('Den/Watch TV', the `ref` field of list results); pass hub only when a name exists on several hubs.",
+  "commit": "458021b8b9493390d77b5e619c1827cf08d2c921",
+  "instructions": "Controls Logitech Harmony Hubs, usually one per TV. Call harmony_get_status first: it lists each hub by name, whether it is on, and its running activity. Prefer activities: harmony_start_activity (e.g. 'Watch Shield') powers the right devices and switches inputs; harmony_power_off turns a hub's devices off. A request to turn off a TV or any other device in the running activity means harmony_power_off for that hub, without asking first: never send one device its own power command, because the hub then counts a device it thinks is on as off or the reverse. For buttons, harmony_send_command without a device goes through the running activity. Names can be hub-qualified ('Den/Watch TV', the `ref` field of list results); pass hub only when a name exists on several hubs.",
   "package": "harmony_mcp",
   "server": "harmony",
   "tools": [
@@ -9,32 +9,21 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "What an activity sets up, read from the hub's config; sends nothing.\n\nLists each device it involves with its expected power (on, off or unknown) and input, and which device\neach group of buttons goes to (e.g. Volume to the receiver). expected_state 'unknown' means the hub's\nconfig doesn't say: report it as unknown, don't guess. Useful to rebuild an activity on another remote.\n",
+      "description": "What an activity sets up, read from the hub's config; sends nothing.\nLists each device it involves with its expected power (on, off or unknown) and input, and which device each group of buttons goes to (e.g. Volume to the receiver). expected_state 'unknown' means the hub's config doesn't say: report it as unknown, don't guess. Useful to rebuild an activity on another remote.",
       "inputSchema": {
         "properties": {
           "activity": {
             "description": "Activity name or ref from harmony_list_activities, e.g. 'Den/Watch TV'.",
-            "title": "Activity",
             "type": "string"
           },
           "hub": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Hub name from harmony_get_status. Omit to look across all hubs (needed only if a name repeats).",
-            "title": "Hub"
+            "type": "string"
           }
         },
         "required": [
           "activity"
         ],
-        "title": "harmony_describe_activityArguments",
         "type": "object"
       },
       "name": "harmony_describe_activity",
@@ -46,18 +35,15 @@
                 "items": {
                   "type": "string"
                 },
-                "title": "Commands",
                 "type": "array"
               },
               "devices": {
                 "items": {
                   "type": "string"
                 },
-                "title": "Devices",
                 "type": "array"
               },
               "group": {
-                "title": "Group",
                 "type": "string"
               }
             },
@@ -79,26 +65,21 @@
                   {
                     "type": "null"
                   }
-                ],
-                "title": "Input"
+                ]
               },
               "manufacturer": {
-                "title": "Manufacturer",
                 "type": "string"
               },
               "model": {
-                "title": "Model",
                 "type": "string"
               },
               "name": {
-                "title": "Name",
                 "type": "string"
               },
               "notes": {
                 "items": {
                   "type": "string"
                 },
-                "title": "Notes",
                 "type": "array"
               },
               "power": {
@@ -107,7 +88,6 @@
                   "off",
                   "unknown"
                 ],
-                "title": "Power",
                 "type": "string"
               }
             },
@@ -128,14 +108,12 @@
             "items": {
               "$ref": "#/$defs/ButtonRoute"
             },
-            "title": "Buttons",
             "type": "array"
           },
           "devices": {
             "items": {
               "$ref": "#/$defs/ExpectedDevice"
             },
-            "title": "Devices",
             "type": "array"
           },
           "expected_state": {
@@ -143,23 +121,18 @@
               "hub",
               "unknown"
             ],
-            "title": "Expected State",
             "type": "string"
           },
           "hub": {
-            "title": "Hub",
             "type": "string"
           },
           "name": {
-            "title": "Name",
             "type": "string"
           },
           "note": {
-            "title": "Note",
             "type": "string"
           },
           "ref": {
-            "title": "Ref",
             "type": "string"
           }
         },
@@ -178,49 +151,98 @@
     },
     {
       "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "The remote's Help button for one device: resend its power or input when it is out of step with the activity.\nThe hub can't see its devices, so when a TV misses its power-on, or someone uses the TV's own remote, the activity looks on while the screen is dark. Pass what you know is true: from the user (\"the TV didn't come on\"), or from another tool in this session that reports that device's real power or input. Don't infer it.\nSends one command toward what the running activity expects: PowerOn (or PowerToggle if the device has no discrete on) for is_off, PowerOff (or PowerToggle) for is_on, the expected input's command for wrong_input. A toggle flips whatever state the device is in, so check again before repeating. It refuses, sending nothing, when the report agrees with what the activity expects, when the expected state is unknown, when the device is powered by hand or steps through its inputs, when no activity is running or one is starting, and when no single command clearly selects the expected input (it lists the device's input commands instead). It does not restart the activity; the fix_activity prompt walks through a whole activity.",
+      "inputSchema": {
+        "properties": {
+          "device": {
+            "description": "Device name or ref from harmony_list_devices, e.g. 'Living Room/Onkyo AV Receiver'.",
+            "type": "string"
+          },
+          "hub": {
+            "description": "Hub name from harmony_get_status. Omit to look across all hubs (needed only if a name repeats).",
+            "type": "string"
+          },
+          "problem": {
+            "description": "What is actually true right now: is_off (it should be on but is off), is_on (it should be off but is on), or wrong_input (it is on the wrong input).",
+            "enum": [
+              "is_off",
+              "is_on",
+              "wrong_input"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "problem"
+        ],
+        "type": "object"
+      },
+      "name": "harmony_fix_device",
+      "outputSchema": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "hub": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "done",
+              "unchanged",
+              "dry_run",
+              "error"
+            ],
+            "type": "string"
+          },
+          "sent": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hub",
+          "outcome",
+          "detail",
+          "sent"
+        ],
+        "title": "ActionResult",
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "What each hub's activity changed from and to, and when (newest first, or oldest first with after_seq).\n\nAnswers \"what was on at 9 last night?\", \"how long was the office TV on?\" and \"was it turned on from the\nremote?\". Each change has from_activity and to_activity (null means everything off), previous_lasted_seconds\n(how long the previous state lasted), and source: 'this_server' for a start or power off this server sent,\n'elsewhere' for anything else (the physical remote, the Harmony app, Home Assistant): the hub can't say which.\nA recording_started event is where this server began watching a hub, not a change. Nothing is recorded while\nthe server isn't running, so a time before recording_since, or between one session's last event and the next\nrecording_started, is \"not recorded\", not \"nothing happened\". noticed_late means the change was found after\na reconnect, so `at` is when it was noticed, not when it happened.\n",
+      "description": "What each hub's activity changed from and to, and when (newest first, or oldest first with after_seq).\nAnswers \"what was on at 9 last night?\", \"how long was the office TV on?\" and \"was it turned on from the remote?\". Each change has from_activity and to_activity (null means everything off), previous_lasted_seconds (how long the previous state lasted), and source: 'this_server' for a start or power off this server sent, 'elsewhere' for anything else (the physical remote, the Harmony app, Home Assistant): the hub can't say which. A recording_started event is where this server began watching a hub, not a change. Nothing is recorded while the server isn't running, so a time before recording_since, or between one session's last event and the next recording_started, is \"not recorded\", not \"nothing happened\". noticed_late means the change was found after a reconnect, so `at` is when it was noticed, not when it happened.",
       "inputSchema": {
         "properties": {
           "after_seq": {
-            "anyOf": [
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Only events newer than this seq (from a previous call's last_seq).",
-            "title": "After Seq"
+            "minimum": 0,
+            "type": "integer"
           },
           "hub": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Hub name from harmony_get_status. Omit to look across all hubs (needed only if a name repeats).",
-            "title": "Hub"
+            "type": "string"
           },
           "limit": {
             "default": 20,
             "description": "Most events to return, 1-100.",
             "maximum": 100,
             "minimum": 1,
-            "title": "Limit",
             "type": "integer"
           }
         },
-        "title": "harmony_get_historyArguments",
         "type": "object"
       },
       "name": "harmony_get_history",
@@ -229,7 +251,6 @@
           "HistoryEvent": {
             "properties": {
               "at": {
-                "title": "At",
                 "type": "string"
               },
               "from_activity": {
@@ -240,11 +261,9 @@
                   {
                     "type": "null"
                   }
-                ],
-                "title": "From Activity"
+                ]
               },
               "hub": {
-                "title": "Hub",
                 "type": "string"
               },
               "kind": {
@@ -252,15 +271,12 @@
                   "change",
                   "recording_started"
                 ],
-                "title": "Kind",
                 "type": "string"
               },
               "noticed_late": {
-                "title": "Noticed Late",
                 "type": "boolean"
               },
               "previous_lasted_at_least": {
-                "title": "Previous Lasted At Least",
                 "type": "boolean"
               },
               "previous_lasted_seconds": {
@@ -271,11 +287,9 @@
                   {
                     "type": "null"
                   }
-                ],
-                "title": "Previous Lasted Seconds"
+                ]
               },
               "seq": {
-                "title": "Seq",
                 "type": "integer"
               },
               "source": {
@@ -290,8 +304,7 @@
                   {
                     "type": "null"
                   }
-                ],
-                "title": "Source"
+                ]
               },
               "to_activity": {
                 "anyOf": [
@@ -301,8 +314,7 @@
                   {
                     "type": "null"
                   }
-                ],
-                "title": "To Activity"
+                ]
               }
             },
             "required": [
@@ -323,30 +335,24 @@
         },
         "properties": {
           "enabled": {
-            "title": "Enabled",
             "type": "boolean"
           },
           "events": {
             "items": {
               "$ref": "#/$defs/HistoryEvent"
             },
-            "title": "Events",
             "type": "array"
           },
           "expired": {
-            "title": "Expired",
             "type": "boolean"
           },
           "hint": {
-            "title": "Hint",
             "type": "string"
           },
           "last_seq": {
-            "title": "Last Seq",
             "type": "integer"
           },
           "persisted": {
-            "title": "Persisted",
             "type": "boolean"
           },
           "recording_since": {
@@ -357,11 +363,9 @@
               {
                 "type": "null"
               }
-            ],
-            "title": "Recording Since"
+            ]
           },
           "session_started": {
-            "title": "Session Started",
             "type": "string"
           }
         },
@@ -383,10 +387,9 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Start here. Lists every hub (one per TV) with whether it's reachable, on or off, and its running activity.\n\ntransition is non-null while an activity is starting or powering off; that hub's commands wait until it\nclears. dry_run true means this server reports writes instead of sending them.\n\nsleep_timer is a pending harmony_set_sleep_timer (when it fires, minutes left) or null. last_sleep_timer says how\nthe previous one ended (fired, cancelled or failed, and why): nothing else tells you when a timer fires, so\ncheck here after the time has passed.\n",
+      "description": "Start here. Lists every hub (one per TV) with whether it's reachable, on or off, and its running activity.\ntransition is non-null while an activity is starting or powering off; that hub's commands wait until it clears. dry_run true means this server reports writes instead of sending them.\nsleep_timer is a pending harmony_set_sleep_timer (when it fires, minutes left) or null. last_sleep_timer says how the previous one ended (fired, cancelled or failed, and why): nothing else tells you when a timer fires, so check here after the time has passed.\nbackend is how this server talks to the hub: \"stock\" (Logitech's protocol) or \"harmony-ng\" (open firmware, through its own API). On a harmony-ng hub, buttons without a device go through the hub's own key map (where its firmware offers that), and the result says what the key did. problem, when not null, says why a hub can't be used and what the user can do (a missing or refused token): pass it on rather than retrying.",
       "inputSchema": {
         "properties": {},
-        "title": "harmony_get_statusArguments",
         "type": "object"
       },
       "name": "harmony_get_status",
@@ -395,11 +398,9 @@
           "ActivityRef": {
             "properties": {
               "id": {
-                "title": "Id",
                 "type": "integer"
               },
               "name": {
-                "title": "Name",
                 "type": "string"
               }
             },
@@ -414,11 +415,9 @@
             "description": "How the last sleep timer ended. Nothing can tell the model when a timer fires, so this is where it looks.",
             "properties": {
               "at": {
-                "title": "At",
                 "type": "string"
               },
               "detail": {
-                "title": "Detail",
                 "type": "string"
               },
               "outcome": {
@@ -427,7 +426,6 @@
                   "cancelled",
                   "failed"
                 ],
-                "title": "Outcome",
                 "type": "string"
               }
             },
@@ -443,11 +441,9 @@
             "description": "A pending sleep timer. Lives in this server's memory only (see HubClient.set_sleep_timer).",
             "properties": {
               "fires_at": {
-                "title": "Fires At",
                 "type": "string"
               },
               "minutes_left": {
-                "title": "Minutes Left",
                 "type": "integer"
               },
               "retrying": {
@@ -458,8 +454,7 @@
                   {
                     "type": "null"
                   }
-                ],
-                "title": "Retrying"
+                ]
               }
             },
             "required": [
@@ -472,6 +467,20 @@
           },
           "Status": {
             "properties": {
+              "backend": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "stock",
+                      "harmony-ng"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "current_activity": {
                 "anyOf": [
                   {
@@ -490,15 +499,12 @@
                   {
                     "type": "null"
                   }
-                ],
-                "title": "Firmware"
+                ]
               },
               "host": {
-                "title": "Host",
                 "type": "string"
               },
               "hub": {
-                "title": "Hub",
                 "type": "string"
               },
               "last_sleep_timer": {
@@ -523,11 +529,19 @@
                   {
                     "type": "null"
                   }
-                ],
-                "title": "Power"
+                ]
+              },
+              "problem": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "reachable": {
-                "title": "Reachable",
                 "type": "boolean"
               },
               "sleep_timer": {
@@ -548,14 +562,15 @@
                   {
                     "type": "null"
                   }
-                ],
-                "title": "Transition"
+                ]
               }
             },
             "required": [
               "hub",
               "host",
               "reachable",
+              "backend",
+              "problem",
               "firmware",
               "power",
               "current_activity",
@@ -569,18 +584,15 @@
         },
         "properties": {
           "dry_run": {
-            "title": "Dry Run",
             "type": "boolean"
           },
           "hint": {
-            "title": "Hint",
             "type": "string"
           },
           "hubs": {
             "items": {
               "$ref": "#/$defs/Status"
             },
-            "title": "Hubs",
             "type": "array"
           }
         },
@@ -597,24 +609,14 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "List the activities on each hub (e.g. 'Watch Shield'), marking the running ones. Each has a ref usable\nanywhere an activity name is.",
+      "description": "List the activities on each hub (e.g. 'Watch Shield'), marking the running ones. Each has a ref usable anywhere an activity name is.",
       "inputSchema": {
         "properties": {
           "hub": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Hub name from harmony_get_status. Omit to look across all hubs (needed only if a name repeats).",
-            "title": "Hub"
+            "type": "string"
           }
         },
-        "title": "harmony_list_activitiesArguments",
         "type": "object"
       },
       "name": "harmony_list_activities",
@@ -623,19 +625,15 @@
           "ActivityInfo": {
             "properties": {
               "hub": {
-                "title": "Hub",
                 "type": "string"
               },
               "name": {
-                "title": "Name",
                 "type": "string"
               },
               "ref": {
-                "title": "Ref",
                 "type": "string"
               },
               "running": {
-                "title": "Running",
                 "type": "boolean"
               }
             },
@@ -654,14 +652,12 @@
             "items": {
               "$ref": "#/$defs/ActivityInfo"
             },
-            "title": "Result",
             "type": "array"
           }
         },
         "required": [
           "result"
         ],
-        "title": "harmony_list_activitiesOutput",
         "type": "object"
       }
     },
@@ -670,37 +666,18 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "List the commands harmony_send_command accepts for an activity or device (default: the running activity).\n\nEach entry says which device actually receives it. Activities expose the buttons they route; devices\nexpose everything they know.\n",
+      "description": "List the commands harmony_send_command accepts for an activity or device (default: the running activity).\nEach entry says which device actually receives it. Activities expose the buttons they route; devices expose everything they know. On a Harmony-NG hub the running activity's entries are the keys of the hub's own key map, with device 'resolved by the hub when pressed': which device gets each one is known only once pressed.",
       "inputSchema": {
         "properties": {
           "hub": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Hub name from harmony_get_status. Omit to look across all hubs (needed only if a name repeats).",
-            "title": "Hub"
+            "type": "string"
           },
           "target": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Activity or device name or ref. Omit for the running activity's buttons.",
-            "title": "Target"
+            "type": "string"
           }
         },
-        "title": "harmony_list_commandsArguments",
         "type": "object"
       },
       "name": "harmony_list_commands",
@@ -709,19 +686,15 @@
           "CommandInfo": {
             "properties": {
               "device": {
-                "title": "Device",
                 "type": "string"
               },
               "group": {
-                "title": "Group",
                 "type": "string"
               },
               "label": {
-                "title": "Label",
                 "type": "string"
               },
               "name": {
-                "title": "Name",
                 "type": "string"
               }
             },
@@ -740,15 +713,12 @@
             "items": {
               "$ref": "#/$defs/CommandInfo"
             },
-            "title": "Commands",
             "type": "array"
           },
           "hub": {
-            "title": "Hub",
             "type": "string"
           },
           "source": {
-            "title": "Source",
             "type": "string"
           }
         },
@@ -766,24 +736,14 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "List the devices each hub controls, with how many commands each knows. Use only when an activity\ndoesn't cover what you need (harmony_send_command with device).",
+      "description": "List the devices each hub controls, with how many commands each knows. Use only when an activity doesn't cover what you need (harmony_send_command with device).",
       "inputSchema": {
         "properties": {
           "hub": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Hub name from harmony_get_status. Omit to look across all hubs (needed only if a name repeats).",
-            "title": "Hub"
+            "type": "string"
           }
         },
-        "title": "harmony_list_devicesArguments",
         "type": "object"
       },
       "name": "harmony_list_devices",
@@ -792,27 +752,21 @@
           "DeviceInfo": {
             "properties": {
               "commands": {
-                "title": "Commands",
                 "type": "integer"
               },
               "hub": {
-                "title": "Hub",
                 "type": "string"
               },
               "manufacturer": {
-                "title": "Manufacturer",
                 "type": "string"
               },
               "model": {
-                "title": "Model",
                 "type": "string"
               },
               "name": {
-                "title": "Name",
                 "type": "string"
               },
               "ref": {
-                "title": "Ref",
                 "type": "string"
               }
             },
@@ -833,14 +787,12 @@
             "items": {
               "$ref": "#/$defs/DeviceInfo"
             },
-            "title": "Result",
             "type": "array"
           }
         },
         "required": [
           "result"
         ],
-        "title": "harmony_list_devicesOutput",
         "type": "object"
       }
     },
@@ -851,30 +803,19 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Run a hub's power-off, turning off every device in its running activity.\n\nWith no hub and several hubs on, this asks which; hub='all' turns off every one and reports each hub\nseparately (one unreachable hub doesn't stop the others).\n\nforce=True is for a hub stuck mid-sequence (harmony_get_status shows a transition that never clears): it sends\nthe power off anyway. Use it only after a normal harmony_power_off was refused as busy. Without hub it acts on\nhubs that are on or mid-sequence; to force one that reports off, name it.\n",
+      "description": "Run a hub's power-off, turning off every device in its running activity.\nWith no hub and several hubs on, this asks which; hub='all' turns off every one and reports each hub separately (one unreachable hub doesn't stop the others).\nforce=True is for a hub stuck mid-sequence (harmony_get_status shows a transition that never clears): it sends the power off anyway. Use it only after a normal harmony_power_off was refused as busy. Without hub it acts on hubs that are on or mid-sequence; to force one that reports off, name it.",
       "inputSchema": {
         "properties": {
           "force": {
             "default": false,
             "description": "Force power-off even if an activity sequence is in progress.",
-            "title": "Force",
             "type": "boolean"
           },
           "hub": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Hub name, or 'all' for every hub. Omit when only one hub is on.",
-            "title": "Hub"
+            "type": "string"
           }
         },
-        "title": "harmony_power_offArguments",
         "type": "object"
       },
       "name": "harmony_power_off",
@@ -883,11 +824,9 @@
           "ActionResult": {
             "properties": {
               "detail": {
-                "title": "Detail",
                 "type": "string"
               },
               "hub": {
-                "title": "Hub",
                 "type": "string"
               },
               "outcome": {
@@ -897,14 +836,12 @@
                   "dry_run",
                   "error"
                 ],
-                "title": "Outcome",
                 "type": "string"
               },
               "sent": {
                 "items": {
                   "type": "string"
                 },
-                "title": "Sent",
                 "type": "array"
               }
             },
@@ -923,7 +860,6 @@
             "items": {
               "$ref": "#/$defs/ActionResult"
             },
-            "title": "Results",
             "type": "array"
           }
         },
@@ -941,87 +877,54 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Press a button, e.g. command='VolumeUp' with repeat=3, or command='Pause'.\n\nWithout device, the running activity decides which device gets it. Names come from harmony_list_commands;\nthere is no way to send a raw IR code. Rapid repeated calls are rate-limited per hub.\n",
+      "description": "Press a button, e.g. command='VolumeUp' with repeat=3, or command='Pause'.\nWithout device, the running activity decides which device gets it. Names come from harmony_list_commands; there is no way to send a raw IR code. Rapid repeated calls are rate-limited per hub.\nNot for turning off a device in the running activity: use harmony_power_off, which ends the activity the hub is tracking. harmony_fix_device is for one device left in the wrong state.\nOn a Harmony-NG hub, without device the hub's own key map decides, and a key there may be bound to more than a device command (an activity start or stop, Help, a sleep timer): the result's detail says what the hub did, and nothing after such a key is pressed. Keys there are taps only.",
       "inputSchema": {
         "properties": {
           "command": {
             "description": "Command name or label from harmony_list_commands, e.g. 'VolumeUp'.",
-            "title": "Command",
             "type": "string"
           },
           "delay_ms": {
-            "anyOf": [
-              {
-                "maximum": 2000,
-                "minimum": 100,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Pause between repeats (default 400 ms).",
-            "title": "Delay Ms"
+            "maximum": 2000,
+            "minimum": 100,
+            "type": "integer"
           },
           "device": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Send straight to this device (name or ref). Omit to send through the running activity.",
-            "title": "Device"
+            "type": "string"
           },
           "hold_ms": {
             "default": 0,
             "description": "Hold each press this long (a long press). 0 is a tap.",
             "maximum": 3000,
             "minimum": 0,
-            "title": "Hold Ms",
             "type": "integer"
           },
           "hub": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Hub name from harmony_get_status. Omit to look across all hubs (needed only if a name repeats).",
-            "title": "Hub"
+            "type": "string"
           },
           "repeat": {
             "default": 1,
             "description": "Presses, 1-10.",
             "maximum": 10,
             "minimum": 1,
-            "title": "Repeat",
             "type": "integer"
           }
         },
         "required": [
           "command"
         ],
-        "title": "harmony_send_commandArguments",
         "type": "object"
       },
       "name": "harmony_send_command",
       "outputSchema": {
         "properties": {
           "detail": {
-            "title": "Detail",
             "type": "string"
           },
           "hub": {
-            "title": "Hub",
             "type": "string"
           },
           "outcome": {
@@ -1031,14 +934,12 @@
               "dry_run",
               "error"
             ],
-            "title": "Outcome",
             "type": "string"
           },
           "sent": {
             "items": {
               "type": "string"
             },
-            "title": "Sent",
             "type": "array"
           }
         },
@@ -1059,34 +960,23 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Turn a hub's TV system off in `minutes` minutes (the same power-off as harmony_power_off); 0 cancels.\n\n\"Turn the bedroom TV off in 45 minutes\" is one call. A new timer replaces the one already set on that hub.\nWith no hub and several hubs on, this asks which. A hub that is off is refused.\n\nThe timer is held in this server's memory, not on the hub, and is not saved: under `serve --http` it outlives\nthe chat, but over stdio the server exits when the MCP client closes, and the timer goes with it. It is\ndropped if the hub is powered off first (by anyone); switching activities keeps it. If the hub is busy or\nunreachable when it fires, it retries for a few minutes, then gives up. Nothing notifies you when it fires:\ncheck harmony_get_status (sleep_timer while pending, last_sleep_timer afterwards).\n",
+      "description": "Turn a hub's TV system off in `minutes` minutes (the same power-off as harmony_power_off); 0 cancels.\n\"Turn the bedroom TV off in 45 minutes\" is one call. A new timer replaces the one already set on that hub. With no hub and several hubs on, this asks which. A hub that is off is refused.\nThe timer is held in this server's memory, not on the hub, and is not saved: under `serve --http` it outlives the chat, but over stdio the server exits when the MCP client closes, and the timer goes with it. It is dropped if the hub is powered off first (by anyone); switching activities keeps it. If the hub is busy or unreachable when it fires, it retries for a few minutes, then gives up. Nothing notifies you when it fires: check harmony_get_status (sleep_timer while pending, last_sleep_timer afterwards).",
       "inputSchema": {
         "properties": {
           "hub": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Hub name from harmony_get_status. Omit when only one hub is on.",
-            "title": "Hub"
+            "type": "string"
           },
           "minutes": {
             "description": "Minutes from now, 1-720. 0 cancels the timer.",
             "maximum": 720,
             "minimum": 0,
-            "title": "Minutes",
             "type": "integer"
           }
         },
         "required": [
           "minutes"
         ],
-        "title": "harmony_set_sleep_timerArguments",
         "type": "object"
       },
       "name": "harmony_set_sleep_timer",
@@ -1096,11 +986,9 @@
             "description": "A pending sleep timer. Lives in this server's memory only (see HubClient.set_sleep_timer).",
             "properties": {
               "fires_at": {
-                "title": "Fires At",
                 "type": "string"
               },
               "minutes_left": {
-                "title": "Minutes Left",
                 "type": "integer"
               },
               "retrying": {
@@ -1111,8 +999,7 @@
                   {
                     "type": "null"
                   }
-                ],
-                "title": "Retrying"
+                ]
               }
             },
             "required": [
@@ -1126,11 +1013,9 @@
         },
         "properties": {
           "detail": {
-            "title": "Detail",
             "type": "string"
           },
           "hub": {
-            "title": "Hub",
             "type": "string"
           },
           "outcome": {
@@ -1138,7 +1023,6 @@
               "set",
               "cancelled"
             ],
-            "title": "Outcome",
             "type": "string"
           },
           "sleep_timer": {
@@ -1169,43 +1053,30 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Start an activity: its hub powers on the devices and sets their inputs, then this returns (a few seconds).\n\nStarting the activity that is already running does nothing (outcome 'unchanged'). Switching activities on\nthe same hub needs no harmony_power_off first.\n",
+      "description": "Start an activity: its hub powers on the devices and sets their inputs, then this returns (a few seconds).\nStarting the activity that is already running does nothing (outcome 'unchanged'). Switching activities on the same hub needs no harmony_power_off first.",
       "inputSchema": {
         "properties": {
           "activity": {
             "description": "Activity name or ref from harmony_list_activities, e.g. 'Den/Watch TV'.",
-            "title": "Activity",
             "type": "string"
           },
           "hub": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Hub name from harmony_get_status. Omit to look across all hubs (needed only if a name repeats).",
-            "title": "Hub"
+            "type": "string"
           }
         },
         "required": [
           "activity"
         ],
-        "title": "harmony_start_activityArguments",
         "type": "object"
       },
       "name": "harmony_start_activity",
       "outputSchema": {
         "properties": {
           "detail": {
-            "title": "Detail",
             "type": "string"
           },
           "hub": {
-            "title": "Hub",
             "type": "string"
           },
           "outcome": {
@@ -1215,14 +1086,12 @@
               "dry_run",
               "error"
             ],
-            "title": "Outcome",
             "type": "string"
           },
           "sent": {
             "items": {
               "type": "string"
             },
-            "title": "Sent",
             "type": "array"
           }
         },
@@ -1243,64 +1112,41 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Tune to a channel by pressing its digit buttons, e.g. channel='702', '5.1' or a favorite like 'ESPN'.\n\nThe digits go out as one sequence, refused whole if the hub is busy or rate-limited. Without device they go\nthrough the running activity, which must route the digit buttons to the tuner (an activity that doesn't says\nso; name a device that has them). Set enter=True only if the box waits for a confirm press. This presses\nbuttons like harmony_send_command does; it does not use the hub's own change-channel command.\n",
+      "description": "Tune to a channel by pressing its digit buttons, e.g. channel='702', '5.1' or a favorite like 'ESPN'.\nThe digits go out as one sequence, refused whole if the hub is busy or rate-limited. Without device they go through the running activity, which must route the digit buttons to the tuner (an activity that doesn't says so; name a device that has them). Set enter=True only if the box waits for a confirm press. This presses buttons like harmony_send_command does; it does not use the hub's own change-channel command. On a Harmony-NG hub, without device the digits are the remote's number keys (Number0-Number9, NumberEnter) in the hub's key map.",
       "inputSchema": {
         "properties": {
           "channel": {
             "description": "A channel number such as 702, 5.1 or 5-1, or a favorite's name (e.g. 'ESPN').",
             "maxLength": 40,
             "minLength": 1,
-            "title": "Channel",
             "type": "string"
           },
           "device": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Press the digits on this device (name or ref). Omit to use the running activity's buttons.",
-            "title": "Device"
+            "type": "string"
           },
           "enter": {
             "default": false,
             "description": "Press the select button (OK/Enter) after the digits, for boxes that wait for it.",
-            "title": "Enter",
             "type": "boolean"
           },
           "hub": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Hub name from harmony_get_status. Omit to look across all hubs (needed only if a name repeats).",
-            "title": "Hub"
+            "type": "string"
           }
         },
         "required": [
           "channel"
         ],
-        "title": "harmony_tune_channelArguments",
         "type": "object"
       },
       "name": "harmony_tune_channel",
       "outputSchema": {
         "properties": {
           "detail": {
-            "title": "Detail",
             "type": "string"
           },
           "hub": {
-            "title": "Hub",
             "type": "string"
           },
           "outcome": {
@@ -1310,14 +1156,12 @@
               "dry_run",
               "error"
             ],
-            "title": "Outcome",
             "type": "string"
           },
           "sent": {
             "items": {
               "type": "string"
             },
-            "title": "Sent",
             "type": "array"
           }
         },

@@ -344,8 +344,10 @@ def redact(text: str) -> str:
 # cut client-controlled values themselves, so this only bites on a runaway message.
 MAX_LOG_CHARS = 8192
 # What a cut leaves behind. remote.py's _clip writes the same marker (the modules can't share code),
-# so a value cut there is recognised below as well.
-_CUT_MARKER = re.compile(r"\.\.\.\[truncated (\d+) chars\]")
+# so a value cut there is recognised below as well. The count is bounded because logged text can hold
+# a forged marker: int() raises above 4300 digits, and when a formatter raises, logging prints the
+# record as it came, unredacted. A longer count than any real cut leaves is ordinary text.
+_CUT_MARKER = re.compile(r"\.\.\.\[truncated (\d{1,10}) chars\]")
 # The rules above mostly match a value of one or more characters, so a value cut part-way is still
 # redacted. These need something after the value that a cut removes: the closing quote of a JSON
 # value, the "@" after a URL password. At a cut they match to the end of what was kept instead.

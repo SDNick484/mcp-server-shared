@@ -562,6 +562,19 @@ def test_the_cut_count_includes_what_was_dropped():
     assert logsafe._redact_cuts(f'{{"password": "abc{marker}') == f'{{"password": "***{marker}'
 
 
+@pytest.mark.parametrize("digits", [11, 4300, 4301, 8000])
+def test_a_forged_cut_marker_with_a_huge_count_does_not_stop_redaction(digits):
+    # int() refuses more than 4300 digits. Were the formatter to raise, logging would print the raw record.
+    forged = f"...[truncated {'9' * digits} chars]"
+    out = _format_capped(f"title {forged} from http://192.0.2.147/x?token=hunter2hunter2")
+    assert out == f"title {forged} from http://x.x.x.147/x?token=***"
+
+
+def test_a_real_cut_after_a_forged_marker_is_still_recognised():
+    forged = f"...[truncated {'9' * 4301} chars]"
+    assert _format_capped(f"title {forged} {'a' * 9000}") == f"title {forged} ...[truncated 9000 chars]"
+
+
 def test_text_without_a_cut_marker_is_unchanged_by_the_cut_rules():
     assert logsafe._redact_cuts("-----BEGIN PRIVATE KEY-----\nabc") == "-----BEGIN PRIVATE KEY-----\nabc"
     assert logsafe._redact_cuts('{"password": "abc') == '{"password": "abc'

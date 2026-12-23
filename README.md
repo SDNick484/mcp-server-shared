@@ -238,6 +238,14 @@ Every tool has one tier:
 Each sibling settles its own `costly` list. The tier may depend on the call's arguments, so a "make sure it's
 off" job can switch a TV off but not on.
 
+`@tier` covers only the tools that have it, so `build_app` checks two more things for automated callers:
+
+- Resources and prompts need `read`: every `resources/*` and `prompts/*` request, argument completion, and a
+  `subscriptions/listen` that asks for resource or prompt changes (one that asks only for tool changes doesn't).
+- A tool with no tier is refused, whatever `MCP_AUTOMATION_TIERS` says.
+
+Other requests, such as connecting and listing the tools, need no tier: they work even when the setting is blank.
+
 ### Behaviour change: service tokens
 
 A Cloudflare Access service token used to get in whenever it passed Access, since only people's logins are

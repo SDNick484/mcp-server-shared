@@ -27,7 +27,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server.mcpserver import MCPServer
 from mcp.shared.exceptions import MCPError
-from mcp.types import ElicitResult, InputRequiredResult
+from mcp.types import METHOD_NOT_FOUND, Completion, ElicitResult, InputRequiredResult, PromptReference
 
 from __PKG__ import remote  # the only line that differs between repos
 
@@ -318,6 +318,7 @@ def tiny_server(starts: list[int]) -> MCPServer:
     m = MCPServer("tiny", lifespan=lifespan)
 
     @m.tool()
+    @remote.tier("read")
     def ping() -> str:
         """Answer pong."""
         return "pong"
@@ -845,6 +846,179 @@ async def test_sealed_confirmation_bound_to_caller(caplog):
             assert done.content[0].text == "updated"
     assert ran == ["update"]
     assert any("requestState rejected" in r.getMessage() and "principal" in r.getMessage() for r in caplog.records)
+
+
+# --- what @tier doesn't cover: resources, prompts, and tools without a tier ----------------
+def shelf_server(ran: list[str], *, completion: bool = True) -> MCPServer:
+    """Resources, a prompt and a tool nobody gave a tier, each noting in ``ran`` that it ran."""
+    m = MCPServer("shelf", request_state_security=remote.request_state_security())
+
+    @m.resource("shelf://names")
+    def names() -> str:
+        ran.append("names")
+        return "tv-1"
+
+    @m.resource("shelf://names/{key}")
+    def one(key: str) -> str:
+        ran.append(f"one {key}")
+        return key
+
+    @m.prompt()
+    def ask(key: str) -> str:
+        ran.append(f"ask {key}")
+        return f"What is {key}?"
+
+    if completion:
+
+        @m.completion()
+        async def complete(ref: Any, argument: Any, context: Any) -> Completion:
+            ran.append("complete")
+            return Completion(values=["tv-1"])
+
+    @m.tool()
+    @remote.tier("power-off")
+    async def power_off() -> str:
+        ran.append("power_off")
+        return "off"
+
+    @m.tool()
+    async def forgotten() -> str:
+        ran.append("forgotten")
+        return "done"
+
+    return m
+
+
+@asynccontextmanager
+async def shelf_client(
+    tiers: frozenset[str], ran: list[str], mode: str, jwt_token: str | None = None, *, completion: bool = True
+):
+    server = shelf_server(ran, completion=completion)
+    async with (
+        running(automation_cfg(tiers), [], server=server) as base,
+        http_client(base, jwt_token or service_token(), mode=mode) as c,
+    ):
+        yield c
+
+
+# Every request about resources or prompts, and what it runs on shelf_server (the listings run nothing of its own).
+READS = {
+    "resources/list": lambda c: c.list_resources(),
+    "resources/templates/list": lambda c: c.list_resource_templates(),
+    "resources/read": lambda c: c.read_resource("shelf://names"),
+    "resources/read a template": lambda c: c.read_resource("shelf://names/tv-2"),
+    "prompts/list": lambda c: c.list_prompts(),
+    "prompts/get": lambda c: c.get_prompt("ask", {"key": "tv-2"}),
+    "completion/complete": lambda c: c.complete(PromptReference(name="ask"), {"name": "key", "value": "tv"}),
+}
+READS_RUN = ["names", "one tv-2", "ask tv-2", "complete"]
+NO_READ = [frozenset(), frozenset({"power-off"})]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("tiers", NO_READ, ids=["blank", "power-off"])
+async def test_automated_caller_without_read_gets_no_resources_or_prompts(tiers, caplog, protocol):
+    caplog.set_level("INFO", logger=remote.__name__)
+    ran: list[str] = []
+    async with shelf_client(tiers, ran, protocol) as c:
+        for read in READS.values():
+            with pytest.raises(MCPError, match="need the read tier"):
+                await read(c)
+        # What needs no tier still works, and @tier still decides for the tools that have one.
+        assert {t.name for t in (await c.list_tools()).tools} == {"power_off", "forgotten"}
+        assert (await c.call_tool("power_off", {})).is_error == ("power-off" not in tiers)
+    assert ran == (["power_off"] if tiers else [])
+    messages = [r.getMessage() for r in caplog.records if r.name == remote.__name__]
+    assert "Authorization: automated caller token-1.access, tool resources/read, tier read: refused" in messages
+
+
+@pytest.mark.anyio
+async def test_automated_caller_with_read_gets_resources_and_prompts(protocol):
+    ran: list[str] = []
+    async with shelf_client(READ_ONLY, ran, protocol) as c:
+        for read in READS.values():
+            await read(c)
+    assert ran == READS_RUN
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("tiers", [frozenset(), EVERYDAY], ids=["blank", "everyday"])
+async def test_automated_caller_refused_a_tool_without_a_tier(tiers, caplog, protocol):
+    caplog.set_level("INFO", logger=remote.__name__)
+    ran: list[str] = []
+    async with shelf_client(tiers, ran, protocol) as c:
+        with pytest.raises(MCPError, match="This tool has no tier"):
+            await c.call_tool("forgotten", {})
+    assert ran == []
+    (record,) = [r for r in caplog.records if r.name == remote.__name__ and "refused" in r.getMessage()]
+    assert "automated caller token-1.access, tool forgotten, tier none: refused" in record.getMessage()
+
+
+@pytest.mark.anyio
+async def test_a_person_is_not_held_to_the_automation_tiers(protocol):
+    ran: list[str] = []
+    async with shelf_client(frozenset(), ran, protocol, token()) as c:
+        for read in READS.values():
+            await read(c)
+        assert (await c.call_tool("forgotten", {})).content[0].text == "done"
+    assert ran == [*READS_RUN, "forgotten"]
+
+
+@pytest.mark.anyio
+async def test_a_local_caller_is_not_held_to_the_automation_tiers(protocol):
+    """No Access over HTTP, and no HTTP at all (the in-process client), on a server build_app has set up."""
+    ran: list[str] = []
+    server = shelf_server(ran)
+    cfg = remote.HttpConfig(path="/thing/mcp", automation_tiers=frozenset())
+    async with running(cfg, [], server=server) as base, http_client(base, "", mode=protocol) as c:
+        await c.read_resource("shelf://names")
+        assert (await c.call_tool("forgotten", {})).content[0].text == "done"
+    async with Client(server, mode=protocol) as c:
+        await c.read_resource("shelf://names")
+        assert (await c.call_tool("forgotten", {})).content[0].text == "done"
+    assert ran == ["names", "forgotten"] * 2
+
+
+@pytest.mark.anyio
+async def test_an_unknown_tool_gets_the_sdks_own_answer(caplog, protocol):
+    """Nothing runs for a name that isn't registered (a removed tool, say), so there is nothing to refuse."""
+    caplog.set_level("INFO", logger=remote.__name__)
+    async with shelf_client(frozenset(), [], protocol) as c:
+        result = await c.call_tool("no_such_tool", {})
+    assert result.is_error and "Unknown tool: no_such_tool" in result.content[0].text
+    assert not [r for r in caplog.records if r.name == remote.__name__ and "refused" in r.getMessage()]
+
+
+@pytest.mark.anyio
+async def test_a_method_the_server_does_not_serve_is_still_not_found(protocol):
+    """Clients probe a server by this code, so a missing tier must not hide it."""
+    async with shelf_client(frozenset(), [], protocol, completion=False) as c:
+        with pytest.raises(MCPError) as refused:
+            await READS["completion/complete"](c)
+    assert refused.value.code == METHOD_NOT_FOUND
+
+
+@pytest.mark.anyio
+async def test_listen_needs_read_only_for_resource_and_prompt_changes():
+    """subscriptions/listen exists only on 2026-07-28."""
+    asks_for_reads: list[dict[str, Any]] = [
+        {"prompts_list_changed": True},
+        {"resources_list_changed": True},
+        {"resource_subscriptions": ["shelf://names"]},
+        {"tools_list_changed": True, "resources_list_changed": True},
+    ]
+    with anyio.fail_after(30):
+        async with shelf_client(frozenset({"power-off"}), [], "2026-07-28") as c:
+            async with c.listen(tools_list_changed=True) as sub:
+                assert sub.honored.tools_list_changed is True
+            for wanted in asks_for_reads:
+                with pytest.raises(MCPError, match="need the read tier"):
+                    async with c.listen(**wanted):
+                        raise AssertionError(f"accepted {wanted}")
+        async with shelf_client(READ_ONLY, [], "2026-07-28") as c:
+            for wanted in asks_for_reads:
+                async with c.listen(**wanted) as sub:
+                    assert sub.honored is not None
 
 
 def test_request_state_security_ttl_is_120():

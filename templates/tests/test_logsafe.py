@@ -632,10 +632,10 @@ def test_secrets_inside_longer_runs(line, expected):
         ("mqtt://user:12?x=ab@192.0.2.5", "mqtt://user:***@192.0.2.5"),
         # An unescaped "@": the password runs to the last one.
         ("mqtt://user:p@ss@192.0.2.5", "mqtt://user:***@192.0.2.5"),
-        ("mqtt://user:p@ss.word/hunter2@host", "mqtt://user:***@host"),
+        ("mqtt://user:p@ss.test/hunter2@host", "mqtt://user:***@host"),
         ("mqtt://user:p@ss&w=hunter2@host", "mqtt://user:***@host"),
         ("mqtt://user:p@ss,w=hunter2@192.0.2.5", "mqtt://user:***@192.0.2.5"),
-        ("mqtt://user:P@ss.Word#1@broker:1883", "mqtt://user:***@broker:1883"),
+        ("mqtt://user:P@ss.Test#1@broker:1883", "mqtt://user:***@broker:1883"),
         # ... and one in the user name.
         ("smtp://user@example.com:hunter2@smtp.example.com", "smtp://user@example.com:***@smtp.example.com"),
         # The URL ends at whitespace or a quote, and what follows it is kept.
@@ -655,8 +655,8 @@ def test_secrets_inside_longer_runs(line, expected):
         ("http://nas/setup?broker=mqtt://user:hunter2@host", "http://nas/setup?broker=mqtt://user:***@host"),
         ("https://example.com/x,mqtt://user:hunter2@host", "https://example.com/x,mqtt://user:***@host"),
         # An IP address and a port: a host, not a user name and the start of a password.
-        ("http://192.0.2.5:8123/media/song@home.mp3", "http://192.0.2.5:8123/media/song@home.mp3"),
-        ("http://[2001:db8::5]:8123/media/song@home.mp3", "http://[2001:db8::5]:8123/media/song@home.mp3"),
+        ("http://192.0.2.5:8123/media/song@home.test", "http://192.0.2.5:8123/media/song@home.test"),
+        ("http://[2001:db8::5]:8123/media/song@home.test", "http://[2001:db8::5]:8123/media/song@home.test"),
         ("http://192.0.2.5:80/?to=mqtt://user:a/b@host", "http://192.0.2.5:80/?to=mqtt://user:***@host"),
     ],
 )

@@ -529,7 +529,7 @@ Haiku and 10.08 for Sonnet at the fixed usage, a check of the arithmetic and not
 ## Supply chain security
 
 1. **Immutable Commit Pinning:** Sibling repos pin `mcp-server-shared` by full 40-character commit SHA in `shared.lock`. This guarantees byte-for-byte reproducibility and prevents supply chain poisoning via mutable git branch or tag references.
-2. **Path Containment:** The sync script verifies all file read and write targets resolve strictly within the repository root (`target.resolve().is_relative_to(root.resolve())`), preventing symlink-based traversal attacks.
+2. **Path Containment:** The sync script verifies all file read and write targets resolve strictly within the repository root (`target.resolve().is_relative_to(root.resolve())`), preventing symlink-based traversal attacks. It also refuses to write git metadata (anything inside a `.git`, or a file named `HEAD`), since git runs commands named in a repository's config.
 3. **Self-Update Integrity Check:** When `shared.toml` format increments, the sync script validates that the incoming `scripts/sync_shared.py` parses as valid Python syntax (`ast.parse`) before writing it to disk.
 4. **Automated Vulnerability Scanning:** The `audit` CI job runs `pip-audit --local --skip-editable` on Python 3.12 against the installed `dev` and `eval` extras, on every push to `main` and every pull request.
 

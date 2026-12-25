@@ -517,23 +517,23 @@ is about 16,000 to 17,300 tokens, plus the neutral prompt and the conversation: 
 model call. Both models think by default and the client sets `max_tokens=4096`: use 600 output tokens per
 call as the estimate.
 
-- Trials per model: 25 cases x 5 trials = 125. Calls per trial: about 2.5 expected (a read, then the act or
+- Trials per model: 27 cases x 5 trials = 135. Calls per trial: about 2.5 expected (a read, then the act or
   the answer), 6 at most (`--max-turns`).
-- Expected per model: 125 x 2.5 = 312.5 calls, so 312.5 x 18,000 = 5,625,000 input tokens and 312.5 x 600 =
-  187,500 output tokens.
-- `claude-haiku-5-5`: 5.625 x 0.10 + 0.1875 x 0.50 = 0.56 + 0.09 = 0.66 USD.
-- `claude-sonnet-5-5`: 5.625 x 2 + 0.1875 x 10 = 11.25 + 1.88 = 13.13 USD.
-- Expected total: about 13.78 USD per run with no cache discount. The client marks the system prompt and
+- Expected per model: 135 x 2.5 = 337.5 calls, so 337.5 x 18,000 = 6,075,000 input tokens and 337.5 x 600 =
+  202,500 output tokens.
+- `claude-haiku-5-5`: 6.075 x 0.10 + 0.2025 x 0.50 = 0.61 + 0.10 = 0.71 USD.
+- `claude-sonnet-5-5`: 6.075 x 2 + 0.2025 x 10 = 12.15 + 2.03 = 14.18 USD.
+- Expected total: about 14.88 USD per run with no cache discount. The client marks the system prompt and
   tool list as cache breakpoints, so the real figure should be well below this; the cap does not count on it.
-- Ceiling without a cap (every trial uses 6 turns and every response is 4,096 tokens): 750 calls per
-  model, 13,500,000 input and 3,072,000 output tokens. Haiku 1.35 + 1.54 = 2.89 USD; Sonnet 27.00 + 30.72 =
-  57.72 USD; about 61 USD in all.
-- Hence the default cap of 20 USD per run: about one and a half times the expected cost, well under half the ceiling.
+- Ceiling without a cap (every trial uses 6 turns and every response is 4,096 tokens): 810 calls per
+  model, 14,580,000 input and 3,317,760 output tokens. Haiku 1.46 + 1.66 = 3.12 USD; Sonnet 29.16 + 33.18 =
+  62.34 USD; about 65 USD in all.
+- Hence the default cap of 20 USD per run: about a third more than the expected cost, and under a third of the ceiling.
   The worst-case overshoot is 4 in-flight Sonnet calls, about 4 x (18,000 x 2 + 4,096 x 10) / 1,000,000 =
   0.31 USD.
 
-The dry run reports 250 calls per model (a read and one more call for each of the 125 trials): 0.53 USD for
-Haiku and 10.50 for Sonnet at the fixed usage, a check of the arithmetic and not a forecast.
+The dry run reports 270 calls per model (a read and one more call for each of the 135 trials): 0.57 USD for
+Haiku and 11.34 for Sonnet at the fixed usage, a check of the arithmetic and not a forecast.
 
 ## Supply chain security
 

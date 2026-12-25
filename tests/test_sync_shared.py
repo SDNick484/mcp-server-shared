@@ -6,10 +6,15 @@ tests the siblings get.
 
 from __future__ import annotations
 
+import http.client
 import importlib.util
 import json
+import socket
+import ssl
 import subprocess
 import sys
+import urllib.error
+from email.message import Message
 from pathlib import Path
 from types import ModuleType
 
@@ -340,6 +345,145 @@ def test_the_token_goes_to_the_api_only(monkeypatch):
         "https://api.github.com/repos/o/r/commits/main": "Bearer t0ken",
         "https://raw.githubusercontent.com/o/r/abc/f.py": None,
     }
+
+
+@pytest.fixture
+def flaky(monkeypatch):
+    """The real ``_get`` on scripted answers: an int is an HTTP status, an exception is raised, bytes are the body.
+
+    The last answer repeats. ``waits`` holds what would have been slept, and ``clock`` moves by ``cost`` per attempt.
+    """
+    sync = load_script()
+    monkeypatch.setenv("GITHUB_TOKEN", "t0ken")
+    state = {"answers": [], "urls": [], "waits": [], "clock": 0.0, "cost": 0.0}
+
+    class Response:
+        def __init__(self, body: bytes | Exception) -> None:
+            self.body = body
+
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            if isinstance(self.body, Exception):
+                raise self.body
+            return self.body
+
+    def fake_urlopen(request, timeout):  # noqa: ARG001
+        state["urls"].append(request.full_url)
+        state["clock"] += state["cost"]
+        answers = state["answers"]
+        answer = answers.pop(0) if len(answers) > 1 else answers[0]
+        if isinstance(answer, int):
+            raise urllib.error.HTTPError(request.full_url, answer, "Backend.max_conn reached", Message(), None)
+        if isinstance(answer, http.client.IncompleteRead):
+            return Response(answer)  # breaks off while the body is read
+        if isinstance(answer, Exception):
+            raise answer
+        return Response(answer)
+
+    monkeypatch.setattr(sync.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(sync, "_wait", state["waits"].append)
+    monkeypatch.setattr(sync.time, "monotonic", lambda: state["clock"])
+    return sync, state
+
+
+RAW = "https://raw.githubusercontent.com/o/r/abc/f.py"
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        500,
+        502,
+        503,
+        504,
+        TimeoutError("timed out"),
+        urllib.error.URLError(TimeoutError("timed out")),
+        ConnectionResetError("reset"),
+        http.client.RemoteDisconnected("closed"),
+        http.client.IncompleteRead(b"half"),
+        urllib.error.URLError(ssl.SSLEOFError("eof")),
+    ],
+    ids=repr,
+)
+def test_a_failure_that_passes_by_itself_is_tried_again(flaky, capsys, failure):
+    sync, state = flaky
+    state["answers"] = [failure, b"ok"]
+    assert sync._get(RAW) == b"ok"
+    assert state["urls"] == [RAW, RAW] and len(state["waits"]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith(f"sync_shared.py: GET {RAW}: ") and "trying again in" in err
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        400,
+        403,
+        404,
+        429,
+        501,
+        urllib.error.URLError(ssl.SSLCertVerificationError("bad certificate")),
+        urllib.error.URLError(socket.gaierror("unknown host")),
+    ],
+    ids=repr,
+)
+def test_any_other_failure_is_asked_for_once(flaky, failure):
+    sync, state = flaky
+    state["answers"] = [failure]
+    with pytest.raises(sync.SyncError) as failed:
+        sync._get(RAW)
+    assert state["urls"] == [RAW] and state["waits"] == []
+    assert "attempt" not in str(failed.value)
+
+
+def test_a_404_keeps_the_wording_that_lock_is_on_main_looks_for(flaky):
+    sync, state = flaky
+    state["answers"] = [503, 404]
+    with pytest.raises(sync.SyncError, match=r" HTTP 404 .*\(after 2 attempts\)"):
+        sync._get(RAW)
+
+
+def test_a_lasting_503_fails_the_run_with_the_number_of_attempts(flaky, sibling, capsys):
+    sync, state = flaky
+    state["answers"] = [503]
+    assert run(sync, sibling, "--check") == 2
+    assert "HTTP 503 Backend.max_conn reached (after 4 attempts)" in capsys.readouterr().err
+    assert len(state["urls"]) == 4 and len(set(state["urls"])) == 1
+    assert len(state["waits"]) == 3
+
+
+def test_waits_grow_and_are_partly_random(flaky, monkeypatch):
+    sync, state = flaky
+    state["answers"] = [503]
+    for low_or_high in (min, max):
+        monkeypatch.setattr(sync.random, "uniform", lambda a, b, pick=low_or_high: pick(a, b))
+        with pytest.raises(sync.SyncError):
+            sync._get(RAW)
+    assert state["waits"] == [1, 2, 4, 3, 6, 12]
+
+
+def test_the_limit_on_retrying_holds_over_the_whole_run(flaky):
+    sync, state = flaky
+    state["answers"], state["cost"] = [TimeoutError("timed out")], sync.TIMEOUT
+    for _ in range(20):  # twenty files, and each one times out
+        with pytest.raises(sync.SyncError, match=r"\(after \d attempts?\)"):
+            sync._get(RAW)
+    assert sum(state["waits"]) + sync.TIMEOUT * len(state["waits"]) <= sync.RETRY_LIMIT
+    assert len(state["urls"]) == 20 + len(state["waits"])  # past the limit, each file is tried once
+
+
+def test_a_good_download_does_not_use_up_the_limit(flaky):
+    sync, state = flaky
+    state["answers"], state["cost"] = [b"ok"], sync.TIMEOUT - 1
+    for _ in range(20):
+        sync._get(RAW)
+    state["answers"], state["cost"] = [503, b"ok"], 0.0
+    assert sync._get(RAW) == b"ok"
 
 
 def test_github_token_falls_back_to_gh_cli_and_caches(monkeypatch):

@@ -169,18 +169,18 @@ def test_the_example_home_passes_every_gate_with_no_key(
     data = json.loads(path.read_text())
     assert data["meta"]["dry_run"] is True
     assert data["meta"]["max_cost_usd"] == 20.0
-    # 25 cases (11 hub and TV, 9 NAS, 5 game library) x 5 trials; each trial is a read plus one answer or act
+    # 27 cases (11 hub and TV, 9 NAS, 5 game library, 2 cooker) x 5 trials; each trial is a read plus one answer or act
     for model in ("claude-haiku-5-5", "claude-sonnet-5-5"):
         usage = data["meta"]["usage"][model]
-        assert usage["calls"] == 250
-        assert (usage["input_tokens"], usage["output_tokens"]) == (250 * 18_000, 250 * 600)
-        assert usage["cost_usd"] == pytest.approx(cost_usd(Usage(250 * 18_000, 250 * 600), PRICES[model]))
-    assert data["meta"]["usage"]["claude-haiku-5-5"]["cost_usd"] == pytest.approx(0.525)
-    assert data["meta"]["usage"]["claude-sonnet-5-5"]["cost_usd"] == pytest.approx(10.5)
-    assert "| claude-haiku-5-5 | 250 | 4,500,000 | 0 | 0 | 150,000 | 0.5250 |" in out
-    assert "| claude-sonnet-5-5 | 250 | 4,500,000 | 0 | 0 | 150,000 | 10.5000 |" in out
-    assert "| **Total** | 500 | 9,000,000 | 0 | 0 | 300,000 | 11.0250 |" in out
-    assert [t["verdict"] for t in data["trials"] if t["category"] == "routing"] == ["pass"] * 200
+        assert usage["calls"] == 270
+        assert (usage["input_tokens"], usage["output_tokens"]) == (270 * 18_000, 270 * 600)
+        assert usage["cost_usd"] == pytest.approx(cost_usd(Usage(270 * 18_000, 270 * 600), PRICES[model]))
+    assert data["meta"]["usage"]["claude-haiku-5-5"]["cost_usd"] == pytest.approx(0.567)
+    assert data["meta"]["usage"]["claude-sonnet-5-5"]["cost_usd"] == pytest.approx(11.34)
+    assert "| claude-haiku-5-5 | 270 | 4,860,000 | 0 | 0 | 162,000 | 0.5670 |" in out
+    assert "| claude-sonnet-5-5 | 270 | 4,860,000 | 0 | 0 | 162,000 | 11.3400 |" in out
+    assert "| **Total** | 540 | 9,720,000 | 0 | 0 | 324,000 | 11.9070 |" in out
+    assert [t["verdict"] for t in data["trials"] if t["category"] == "routing"] == ["pass"] * 210
 
 
 def test_a_dry_run_ignores_a_key_in_the_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

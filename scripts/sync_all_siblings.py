@@ -47,6 +47,7 @@ HTTPS_REMOTE_BASE = f"https://github.com/{OWNER}"
 KNOWN_SIBLINGS = (
     "mcp-server-asusrouter",
     "mcp-server-batocera",
+    "mcp-server-fireboard",
     "mcp-server-harmony",
     "mcp-server-misterfpga",
     "mcp-server-omv",

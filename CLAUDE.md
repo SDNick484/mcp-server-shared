@@ -3,7 +3,7 @@
 ## What this is
 
 `mcp-server-shared`: the single source of truth for the code the sibling MCP servers
-(`mcp-server-asusrouter`, `-batocera`, `-harmony`, `-misterfpga`, `-omv`, `-onkyo`,
+(`mcp-server-asusrouter`, `-batocera`, `-fireboard`, `-harmony`, `-misterfpga`, `-omv`, `-onkyo`,
 `-pixelcade`, `-rew`, `-shieldtv`, `-sofabaton`, `-steam-backlog`, `-webos`) each carry a copy of.
 
 Four other repos consume it too: `cartridge`, `coupon-clipper`, `woodshed` and `workbench`.

@@ -19,6 +19,7 @@ The single source of truth for code the sibling MCP servers each carry a copy of
 The sibling repos are:
 - `mcp-server-asusrouter`
 - `mcp-server-batocera`
+- `mcp-server-fireboard`
 - `mcp-server-harmony`
 - `mcp-server-misterfpga`
 - `mcp-server-omv`

@@ -1,6 +1,6 @@
 {
-  "commit": "1e8beb1694e8d30ae3c97b9352d652b2068e5a6b",
-  "instructions": "Controls a Sofabaton universal remote hub (X1, X1S or X2). Call sofabaton_get_status first: it gives the hub's model, the running activity, and `capabilities` and `limitations` for this hub, so you know what will work. Prefer activities: sofabaton_start_activity powers the right devices; sofabaton_power_off turns the running activity off. sofabaton_press_button sends a remote button (VOL_UP, PAUSE, ...) through the running activity; sofabaton_send_command sends a named macro, favorite or device command. MQTT features (live activity state, control while the Sofabaton app is open) exist only on the X2; on an X1/X1S, close the Sofabaton app if commands are refused.",
+  "commit": "c5e22443900c78d008f6acb8f416e3243638b23a",
+  "instructions": "Controls a Sofabaton universal remote hub (X1, X1S or X2). Call sofabaton_get_status first: it gives the hub's model, the running activity, and `capabilities` and `limitations` for this hub, so you know what will work. Prefer activities: sofabaton_start_activity powers the right devices; sofabaton_power_off turns the running activity off. A request to turn off a TV or any other device in the running activity means sofabaton_power_off, without asking first: never send one device its own power command, because the hub then counts a device it thinks is on as off or the reverse. sofabaton_press_button sends a remote button (VOL_UP, PAUSE, ...) through the running activity; sofabaton_send_command sends a named macro, favorite or device command. MQTT features (live activity state, control while the Sofabaton app is open) exist only on the X2; on an X1/X1S, close the Sofabaton app if commands are refused.",
   "package": "sofabaton_mcp",
   "server": "sofabaton",
   "tools": [
@@ -11,10 +11,9 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Make the physical remote beep so it can be found. Through sofabaton-x-server (any model), or on an X2\nwithout a server, directly over the hub's own protocol (SOFABATON_HUB_IP), which works only while the Sofabaton\napp is closed. The direct path has no confirmation: ask the user whether they hear it.\n",
+      "description": "Make the physical remote beep so it can be found. Through sofabaton-x-server (any model), or on an X2 without a server, directly over the hub's own protocol (SOFABATON_HUB_IP), which works only while the Sofabaton app is closed. The direct path has no confirmation: ask the user whether they hear it.",
       "inputSchema": {
         "properties": {},
-        "title": "sofabaton_find_remoteArguments",
         "type": "object"
       },
       "name": "sofabaton_find_remote",
@@ -65,32 +64,21 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Recent presses of remote keys bound to a Wifi Device on the hub (newest first, or oldest first with\nafter_seq). Lets a button on the remote ask for something. Comes from sofabaton-x-server's log (any model),\nor on an X2 over MQTT. If instance_id changes, the log restarted and older seqs are gone.\n",
+      "description": "Recent presses of remote keys bound to a Wifi Device on the hub (newest first, or oldest first with after_seq). Lets a button on the remote ask for something. Comes from sofabaton-x-server's log (any model), or on an X2 over MQTT. If instance_id changes, the log restarted and older seqs are gone.",
       "inputSchema": {
         "properties": {
           "after_seq": {
-            "anyOf": [
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Only presses newer than this seq (from a previous call's last_seq).",
-            "title": "After Seq"
+            "minimum": 0,
+            "type": "integer"
           },
           "limit": {
             "default": 10,
             "maximum": 50,
             "minimum": 1,
-            "title": "Limit",
             "type": "integer"
           }
         },
-        "title": "sofabaton_get_recent_pressesArguments",
         "type": "object"
       },
       "name": "sofabaton_get_recent_presses",
@@ -190,10 +178,9 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Start here. The hub's model, running activity, and what it can do right now.\n\ncapabilities lists what works on this hub now: catalog (the sofabaton_list_* tools), activities, buttons, commands,\npresses, find_remote, hub_info, and on an X2 over MQTT live_activity_state and control_while_app_open.\nlimitations says what doesn't work and how to enable it. via is how commands would be sent: \"server\"\n(sofabaton-x-server, any model) or \"mqtt\" (X2 only). transition is non-null while an X2's power macro\nmay still be running.\n",
+      "description": "Start here. The hub's model, running activity, and what it can do right now.\ncapabilities lists what works on this hub now: catalog (the sofabaton_list_* tools), activities, buttons, commands, presses, find_remote, hub_info, and on an X2 over MQTT live_activity_state and control_while_app_open. limitations says what doesn't work and how to enable it. via is how commands would be sent: \"server\" (sofabaton-x-server, any model) or \"mqtt\" (X2 only). transition is non-null while an X2's power macro may still be running. model is null until the hub has been reached: over MQTT alone, a connected broker with no hub answering gives model null, no MQTT capabilities, and a limitation saying what to check. The firmware fields are null when unknown; without sofabaton-x-server only the version is known, after a find_remote.",
       "inputSchema": {
         "properties": {},
-        "title": "sofabaton_get_statusArguments",
         "type": "object"
       },
       "name": "sofabaton_get_status",
@@ -323,6 +310,28 @@
             ],
             "title": "Firmware Outdated"
           },
+          "firmware_unsupported": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware Unsupported"
+          },
+          "firmware_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware Version"
+          },
           "hub_name": {
             "anyOf": [
               {
@@ -424,6 +433,8 @@
           "transition",
           "capabilities",
           "limitations",
+          "firmware_version",
+          "firmware_unsupported",
           "firmware_outdated",
           "server",
           "mqtt"
@@ -440,7 +451,6 @@
       "description": "List the activities set up on the hub, marking the running one.",
       "inputSchema": {
         "properties": {},
-        "title": "sofabaton_list_activitiesArguments",
         "type": "object"
       },
       "name": "sofabaton_list_activities",
@@ -486,24 +496,14 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "List the named commands sofabaton_send_command accepts for an activity or device (default: the running activity).\n\nFor an activity these are its macros and favorites; for a device, its own command list. The remote's hard\nbuttons are separate: use sofabaton_press_button for those.\n",
+      "description": "List the named commands sofabaton_send_command accepts for an activity or device (default: the running activity).\nFor an activity these are its macros and favorites; for a device, its own command list. The remote's hard buttons are separate: use sofabaton_press_button for those.",
       "inputSchema": {
         "properties": {
           "target": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "An activity or device name. Omit to use the running activity.",
-            "title": "Target"
+            "type": "string"
           }
         },
-        "title": "sofabaton_list_commandsArguments",
         "type": "object"
       },
       "name": "sofabaton_list_commands",
@@ -564,10 +564,9 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "List the devices the hub controls.",
+      "description": "List the devices the hub controls.\nA device with device_class \"matter\" is the hub's own Matter device (an X2 linked to a Matter controller), not something an activity controls: no activity uses it, and it carries a note saying so.",
       "inputSchema": {
         "properties": {},
-        "title": "sofabaton_list_devicesArguments",
         "type": "object"
       },
       "name": "sofabaton_list_devices",
@@ -599,6 +598,10 @@
               },
               "name": {
                 "title": "Name",
+                "type": "string"
+              },
+              "note": {
+                "title": "Note",
                 "type": "string"
               }
             },
@@ -637,7 +640,6 @@
       "description": "Power off the running activity and wait until the hub confirms.",
       "inputSchema": {
         "properties": {},
-        "title": "sofabaton_power_offArguments",
         "type": "object"
       },
       "name": "sofabaton_power_off",
@@ -690,7 +692,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Press one of the remote's hard buttons, e.g. VOL_UP with repeat=3, or PAUSE.\n\nSent to the running activity by default, which routes it to the device it binds that button to. Rapid\nrepeated calls are rate-limited.\n",
+      "description": "Press one of the remote's hard buttons, e.g. VOL_UP with repeat=3, or PAUSE.\nSent to the running activity by default, which routes it to the device it binds that button to. Rapid repeated calls are rate-limited.",
       "inputSchema": {
         "properties": {
           "button": {
@@ -735,50 +737,29 @@
               "NUM_DASH",
               "NUM_ENTER"
             ],
-            "title": "Button",
             "type": "string"
           },
           "delay_ms": {
-            "anyOf": [
-              {
-                "maximum": 2000,
-                "minimum": 100,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Pause between repeats (default 300 ms).",
-            "title": "Delay Ms"
+            "maximum": 2000,
+            "minimum": 100,
+            "type": "integer"
           },
           "repeat": {
             "default": 1,
             "description": "How many times to press it (1-10).",
             "maximum": 10,
             "minimum": 1,
-            "title": "Repeat",
             "type": "integer"
           },
           "target": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "An activity or device name. Omit to use the running activity.",
-            "title": "Target"
+            "type": "string"
           }
         },
         "required": [
           "button"
         ],
-        "title": "sofabaton_press_buttonArguments",
         "type": "object"
       },
       "name": "sofabaton_press_button",
@@ -831,55 +812,34 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Send a named command: an activity macro or favorite, or a device command.\n\nNames come from sofabaton_list_commands.\n",
+      "description": "Send a named command: an activity macro or favorite, or a device command.\nNames come from sofabaton_list_commands.\nNot for turning off a device in the running activity: use sofabaton_power_off, which ends the activity the hub is tracking.",
       "inputSchema": {
         "properties": {
           "command": {
             "description": "A label from sofabaton_list_commands, e.g. 'Netflix' or 'Input HDMI 2'.",
-            "title": "Command",
             "type": "string"
           },
           "delay_ms": {
-            "anyOf": [
-              {
-                "maximum": 2000,
-                "minimum": 100,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "Pause between repeats (default 300 ms).",
-            "title": "Delay Ms"
+            "maximum": 2000,
+            "minimum": 100,
+            "type": "integer"
           },
           "repeat": {
             "default": 1,
             "description": "How many times to press it (1-10).",
             "maximum": 10,
             "minimum": 1,
-            "title": "Repeat",
             "type": "integer"
           },
           "target": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
             "description": "An activity or device name. Omit to use the running activity.",
-            "title": "Target"
+            "type": "string"
           }
         },
         "required": [
           "command"
         ],
-        "title": "sofabaton_send_commandArguments",
         "type": "object"
       },
       "name": "sofabaton_send_command",
@@ -932,19 +892,17 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Start an activity and wait until the hub confirms it (its power-on macro can take a while).\n\nStarting the activity that is already running does nothing (outcome 'unchanged').\n",
+      "description": "Start an activity and wait until the hub confirms it (its power-on macro can take a while).\nStarting the activity that is already running does nothing (outcome 'unchanged').",
       "inputSchema": {
         "properties": {
           "activity": {
             "description": "Activity name from sofabaton_list_activities, e.g. 'Watch Shield'.",
-            "title": "Activity",
             "type": "string"
           }
         },
         "required": [
           "activity"
         ],
-        "title": "sofabaton_start_activityArguments",
         "type": "object"
       },
       "name": "sofabaton_start_activity",

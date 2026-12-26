@@ -1,5 +1,5 @@
 {
-  "commit": "0482ab5a3608ea87f04212b12f8b97976332784c",
+  "commit": "88257250ee6ffffa64c3a4046dfd0470586431a4",
   "instructions": "Physical role: Display & Video Sink. Controls LG webOS TVs. Connects downstream of the AVR (Onkyo) or switches video inputs directly; delegates master volume control to the AVR when volume_owner is 'external'. Call webos_get_status first: it says whether each TV is on, what is in front, and (capabilities, limitations) what works on it. With several TVs, name one with `tv`; a call without it is refused rather than guessed. When a TV's sound goes to a receiver (volume_owner 'external'), volume belongs to the receiver's own server (onkyo_set_volume), not to this one. A TV that is off doesn't answer: power 'off' means off or off the network, and webos_set_power on wakes it. A universal remote hub (a Harmony or Sofabaton server, when one is connected) may run a TV. Before changing a TV's power or input, check each hub server's device list for that TV. If a hub runs it, use the hub's activity or power-off instead of this server: a hub tracks the state of its devices and loses track when one is changed behind its back. A TV that no hub runs is controlled here directly. To type, prefer webos_insert_text over walking an on-screen keyboard with webos_send_key, where get_status lists text_input; it only reaches system text fields (LG's search), so for YouTube use webos_search_app.",
   "package": "webos_mcp",
   "server": "webos",
@@ -71,6 +71,138 @@
           "warnings"
         ],
         "title": "ActionResult",
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read a TV's picture mode, signal type, and main picture settings. It can't change any of them.\nAnswer \"why does this look wrong?\": is it in HDR or Dolby Vision, which picture mode, is TruMotion on.\n- The TV must be on; it is never woken to be read.\n- `signal` comes from the picture mode's name: \"sdr\", \"hdr\", \"dolby_vision\", or null when the TV didn't say its mode. It can't tell HDR10 from HLG (both are \"hdr\").\n- `unavailable` lists settings this TV wouldn't give. Some TVs may share none.\n- Values are the TV's own names and numbers, not the menu's labels.",
+      "inputSchema": {
+        "properties": {
+          "tv": {
+            "description": "Which TV: its name (e.g. a room), an alias, or its address. Omit when there is only one; with several, a call without it is refused rather than guessed.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "webos_get_picture",
+      "outputSchema": {
+        "$defs": {
+          "Foreground": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Title"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ],
+            "title": "Foreground",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "foreground_app": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Foreground"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "picture_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picture Mode"
+          },
+          "settings": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Settings",
+            "type": "object"
+          },
+          "signal": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sdr",
+                  "hdr",
+                  "dolby_vision"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signal"
+          },
+          "tv": {
+            "title": "Tv",
+            "type": "string"
+          },
+          "unavailable": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unavailable",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tv",
+          "foreground_app",
+          "input",
+          "picture_mode",
+          "signal",
+          "settings",
+          "unavailable"
+        ],
+        "title": "Picture",
         "type": "object"
       }
     },

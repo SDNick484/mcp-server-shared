@@ -4,11 +4,11 @@
 
 `mcp-server-shared`: the single source of truth for the code the sibling MCP servers
 (`mcp-server-asusrouter`, `-batocera`, `-fireboard`, `-harmony`, `-misterfpga`, `-omv`, `-onkyo`,
-`-pixelcade`, `-rew`, `-shieldtv`, `-sofabaton`, `-steam-backlog`, `-webos`) each carry a copy of.
+`-pixelcade`, `-rew`, `-romm`, `-shieldtv`, `-sofabaton`, `-steam-backlog`, `-webos`) each carry a copy of.
 
-Four other repos consume it too: `cartridge`, `coupon-clipper`, `woodshed` and `workbench`.
+Five other repos consume it too: `cartridge`, `coupon-clipper`, `fig`, `woodshed`, and `workbench`.
 `sync_all_siblings.py` only finds `mcp-server-*` checkouts, so sync these by hand with
-`python scripts/sync_shared.py --update` in each (from `mcp/` in `coupon-clipper` and `woodshed`,
+`python scripts/sync_shared.py --update` in each (from `mcp/` in `coupon-clipper`, `fig`, and `woodshed`,
 where the lock is `mcp/shared.lock`). Any repo with a `shared.lock` is a consumer; when the list
 here and the repos disagree, the repos win.
 

@@ -54,6 +54,7 @@ KNOWN_SIBLINGS = (
     "mcp-server-onkyo",
     "mcp-server-pixelcade",
     "mcp-server-rew",
+    "mcp-server-romm",
     "mcp-server-shieldtv",
     "mcp-server-sofabaton",
     "mcp-server-steam-backlog",

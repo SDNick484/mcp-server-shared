@@ -6,13 +6,16 @@ tests the siblings get.
 
 from __future__ import annotations
 
+import gzip
 import http.client
 import importlib.util
+import io
 import json
 import socket
 import ssl
 import subprocess
 import sys
+import tarfile
 import urllib.error
 from email.message import Message
 from pathlib import Path
@@ -75,6 +78,27 @@ def snapshot(version: str, manifest: bytes = MANIFEST) -> dict[str, bytes]:
     }
 
 
+ARCHIVES = "https://codeload.github.com/SDNick484/mcp-server-shared/tar.gz/"
+
+
+def archive(files: dict[str, bytes], links: dict[str, str] | None = None) -> bytes:
+    """A commit the way GitHub packs it: a .tar.gz with everything under one <repo>-<sha>/ directory."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        top = tarfile.TarInfo("mcp-server-shared-abc")
+        top.type = tarfile.DIRTYPE
+        tar.addfile(top)
+        for path, content in files.items():
+            member = tarfile.TarInfo(f"mcp-server-shared-abc/{path}")
+            member.size = len(content)
+            tar.addfile(member, io.BytesIO(content))
+        for path, to in (links or {}).items():
+            member = tarfile.TarInfo(f"mcp-server-shared-abc/{path}")
+            member.type, member.linkname = tarfile.SYMTYPE, to
+            tar.addfile(member)
+    return buffer.getvalue()
+
+
 @pytest.fixture
 def github(monkeypatch):
     """Two commits (OLD, NEW = main) served through the script's one network function."""
@@ -83,7 +107,8 @@ def github(monkeypatch):
     # main's history is OLD -> NEW. `compare` answers how a commit relates to main, like GitHub's
     # endpoint; "history" is the SHAs on main, "on_main_check" counts those calls.
     # "tags" is name -> SHA, served like GitHub's /tags endpoint (untagged unless a test adds some).
-    state = {"main": NEW, "requests": 0, "history": [OLD, NEW], "on_main_check": 0, "tags": {}}
+    # "downloads" is the commit of each archive served.
+    state = {"main": NEW, "requests": 0, "history": [OLD, NEW], "on_main_check": 0, "tags": {}, "downloads": []}
 
     def fake_get(url: str, accept: str | None = None) -> bytes:
         state["requests"] += 1
@@ -103,13 +128,13 @@ def github(monkeypatch):
             history = list(state["history"])
             status = "identical" if sha == state["main"] else "behind" if sha in history else "ahead"
             return f'{{"status": "{status}"}}'.encode()
-        prefix = "https://raw.githubusercontent.com/SDNick484/mcp-server-shared/"
-        assert url.startswith(prefix), url
-        commit, _, path = url.removeprefix(prefix).partition("/")
-        try:
-            return commits[commit][path]
-        except KeyError:
-            raise sync.SyncError(f"GET {url}: HTTP 404 Not Found") from None
+        assert url.startswith(ARCHIVES), url
+        commit = url.removeprefix(ARCHIVES)
+        state["downloads"].append(commit)
+        if commit not in commits:
+            raise sync.SyncError(f"GET {url}: HTTP 404 Not Found")
+        packed = commits[commit]
+        return packed if isinstance(packed, bytes) else archive(packed)
 
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GH_TOKEN", raising=False)
@@ -203,6 +228,47 @@ def test_a_failed_update_leaves_the_lock_alone(github, sibling):
     assert run(sync, sibling, "--update") == 2
     assert f'commit = "{OLD}"' in (sibling / "shared.lock").read_text()
     assert (sibling / "src/demo_mcp/thing.py").read_text().endswith('VERSION = "1"\n')  # nothing half-written
+
+
+@pytest.mark.parametrize(
+    ("args", "commit"),
+    [((), OLD), (("--check",), OLD), (("--check", "--latest"), NEW), (("--update",), NEW)],
+    ids=lambda v: " ".join(v) or "plain" if isinstance(v, tuple) else "",
+)
+def test_a_run_downloads_the_commit_once_however_many_files_it_shares(github, sibling, args, commit):
+    sync, _, state = github
+    run(sync, sibling, *args)
+    assert state["downloads"] == [commit]
+
+
+def test_a_listed_file_the_commit_lacks_is_named(github, sibling, capsys):
+    sync, commits, _ = github
+    del commits[OLD]["templates/tests/test_thing.py"]
+    assert run(sync, sibling) == 2
+    err = capsys.readouterr().err
+    assert "templates/tests/test_thing.py" in err and "mcp-server-shared at aaaaaaa (locked)" in err
+
+
+@pytest.mark.parametrize(
+    "damaged",
+    [b"<html>not an archive</html>", archive(snapshot("1"))[:-200], gzip.compress(b"not a tar" * 100), b""],
+    ids=["html", "cut short", "gzip of something else", "empty"],
+)
+def test_a_damaged_archive_is_explained_and_writes_nothing(github, sibling, capsys, damaged):
+    sync, commits, _ = github
+    commits[OLD] = damaged
+    assert run(sync, sibling) == 2
+    assert "archive" in capsys.readouterr().err
+    assert [p.name for p in sibling.iterdir()] == ["shared.lock"]
+
+
+def test_a_link_in_the_archive_is_not_followed(github, sibling, capsys):
+    sync, commits, _ = github
+    files = snapshot("1")
+    del files["src/mcp_shared/thing.py"]
+    commits[OLD] = archive(files, links={"src/mcp_shared/thing.py": "extra.py"})
+    assert run(sync, sibling) == 2
+    assert "src/mcp_shared/thing.py" in capsys.readouterr().err
 
 
 def test_a_newer_manifest_format_brings_in_the_newer_script_first(github, sibling, capsys):
@@ -319,7 +385,7 @@ def test_contradictory_flags_are_refused(github, sibling, args):
 
 
 def test_the_token_goes_to_the_api_only(monkeypatch):
-    # raw.githubusercontent.com answers 404 to a token that can't see the repo, even a public one.
+    # The archive host needs no token for a public repo, and a workflow's own token isn't scoped to this one.
     sync = load_script()
     monkeypatch.setenv("GITHUB_TOKEN", "t0ken")
     sent: dict[str, str | None] = {}
@@ -340,10 +406,10 @@ def test_the_token_goes_to_the_api_only(monkeypatch):
 
     monkeypatch.setattr(sync.urllib.request, "urlopen", fake_urlopen)
     sync._get("https://api.github.com/repos/o/r/commits/main")
-    sync._get("https://raw.githubusercontent.com/o/r/abc/f.py")
+    sync._get("https://codeload.github.com/o/r/tar.gz/abc")
     assert sent == {
         "https://api.github.com/repos/o/r/commits/main": "Bearer t0ken",
-        "https://raw.githubusercontent.com/o/r/abc/f.py": None,
+        "https://codeload.github.com/o/r/tar.gz/abc": None,
     }
 
 
@@ -391,7 +457,7 @@ def flaky(monkeypatch):
     return sync, state
 
 
-RAW = "https://raw.githubusercontent.com/o/r/abc/f.py"
+ARCHIVE = "https://codeload.github.com/o/r/tar.gz/abc"
 
 
 @pytest.mark.parametrize(
@@ -413,10 +479,10 @@ RAW = "https://raw.githubusercontent.com/o/r/abc/f.py"
 def test_a_failure_that_passes_by_itself_is_tried_again(flaky, capsys, failure):
     sync, state = flaky
     state["answers"] = [failure, b"ok"]
-    assert sync._get(RAW) == b"ok"
-    assert state["urls"] == [RAW, RAW] and len(state["waits"]) == 1
+    assert sync._get(ARCHIVE) == b"ok"
+    assert state["urls"] == [ARCHIVE, ARCHIVE] and len(state["waits"]) == 1
     out, err = capsys.readouterr()
-    assert out == "" and err.startswith(f"sync_shared.py: GET {RAW}: ") and "trying again in" in err
+    assert out == "" and err.startswith(f"sync_shared.py: GET {ARCHIVE}: ") and "trying again in" in err
 
 
 @pytest.mark.parametrize(
@@ -436,8 +502,8 @@ def test_any_other_failure_is_asked_for_once(flaky, failure):
     sync, state = flaky
     state["answers"] = [failure]
     with pytest.raises(sync.SyncError) as failed:
-        sync._get(RAW)
-    assert state["urls"] == [RAW] and state["waits"] == []
+        sync._get(ARCHIVE)
+    assert state["urls"] == [ARCHIVE] and state["waits"] == []
     assert "attempt" not in str(failed.value)
 
 
@@ -445,7 +511,7 @@ def test_a_404_keeps_the_wording_that_lock_is_on_main_looks_for(flaky):
     sync, state = flaky
     state["answers"] = [503, 404]
     with pytest.raises(sync.SyncError, match=r" HTTP 404 .*\(after 2 attempts\)"):
-        sync._get(RAW)
+        sync._get(ARCHIVE)
 
 
 def test_a_lasting_503_fails_the_run_with_the_number_of_attempts(flaky, sibling, capsys):
@@ -463,27 +529,27 @@ def test_waits_grow_and_are_partly_random(flaky, monkeypatch):
     for low_or_high in (min, max):
         monkeypatch.setattr(sync.random, "uniform", lambda a, b, pick=low_or_high: pick(a, b))
         with pytest.raises(sync.SyncError):
-            sync._get(RAW)
+            sync._get(ARCHIVE)
     assert state["waits"] == [1, 2, 4, 3, 6, 12]
 
 
 def test_the_limit_on_retrying_holds_over_the_whole_run(flaky):
     sync, state = flaky
     state["answers"], state["cost"] = [TimeoutError("timed out")], sync.TIMEOUT
-    for _ in range(20):  # twenty files, and each one times out
+    for _ in range(20):  # twenty requests, and each one times out
         with pytest.raises(sync.SyncError, match=r"\(after \d attempts?\)"):
-            sync._get(RAW)
+            sync._get(ARCHIVE)
     assert sum(state["waits"]) + sync.TIMEOUT * len(state["waits"]) <= sync.RETRY_LIMIT
-    assert len(state["urls"]) == 20 + len(state["waits"])  # past the limit, each file is tried once
+    assert len(state["urls"]) == 20 + len(state["waits"])  # past the limit, each request is tried once
 
 
 def test_a_good_download_does_not_use_up_the_limit(flaky):
     sync, state = flaky
     state["answers"], state["cost"] = [b"ok"], sync.TIMEOUT - 1
     for _ in range(20):
-        sync._get(RAW)
+        sync._get(ARCHIVE)
     state["answers"], state["cost"] = [503, b"ok"], 0.0
-    assert sync._get(RAW) == b"ok"
+    assert sync._get(ARCHIVE) == b"ok"
 
 
 def test_github_token_falls_back_to_gh_cli_and_caches(monkeypatch):
@@ -803,7 +869,7 @@ def test_a_lock_on_mains_history_passes_quietly(github, sibling, capsys):
 
 def test_a_lock_on_a_squash_merged_branch_head_is_warned_about_but_still_syncs(github, sibling, capsys):
     """The case that happened: three siblings pinned a PR branch's head, which the squash merge replaced and
-    the branch deletion orphaned. raw.githubusercontent.com still served it, so nothing noticed."""
+    the branch deletion orphaned. GitHub still served it, so nothing noticed."""
     sync, commits, state = github
     branch_head = "c" * 40
     commits[branch_head] = snapshot("2")  # same bytes as main, so --check passes on content

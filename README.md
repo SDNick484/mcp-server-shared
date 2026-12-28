@@ -26,6 +26,7 @@ The sibling repos are:
 - `mcp-server-onkyo`
 - `mcp-server-pixelcade`
 - `mcp-server-rew`
+- `mcp-server-romm`
 - `mcp-server-shieldtv`
 - `mcp-server-sofabaton`
 - `mcp-server-steam-backlog`
@@ -36,6 +37,7 @@ Other repos consume the shared files too. They aren't named `mcp-server-*`, so
 `python scripts/sync_shared.py --update`.
 - `cartridge`
 - `coupon-clipper` (lock at `mcp/shared.lock`; run the sync from `mcp/`)
+- `fig` (lock at `mcp/shared.lock`; run the sync from `mcp/`)
 - `woodshed` (lock at `mcp/shared.lock`; run the sync from `mcp/`)
 - `workbench`
 
